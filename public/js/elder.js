@@ -212,8 +212,15 @@
         market: { eta: 14, booked: false, members: [] }
       },
       notices: [],
+      messages: [],
       offline: false
     };
+
+    let knownMessageIds = new Set();
+    let chatInitialized = false;
+    let chatRecognition = null;
+    let chatListening = false;
+    let chatReadInFlight = false;
 
     const MED_BAGS = [
       {
@@ -434,9 +441,17 @@
         }
       };
       state.notices = Array.isArray(snapshot.notices) ? snapshot.notices : [];
+      state.messages = Array.isArray(snapshot.messages)
+        ? snapshot.messages.slice().sort((a, b) => {
+            const timeA = String((a && (a.createdAtISO || a.time)) || '');
+            const timeB = String((b && (b.createdAtISO || b.time)) || '');
+            return timeA.localeCompare(timeB);
+          })
+        : state.messages;
       state.revision = incomingRevision || state.revision;
       state.offline = Boolean(snapshot.__offline);
       setOfflineNotice(state.offline);
+      handleIncomingMessages(options);
 
       if (options.render !== false) renderCurrentView();
     }
@@ -444,6 +459,7 @@
     function renderCurrentView() {
       if (state.view === 'home') renderHome();
       if (state.view === 'reminders') renderReminders();
+      if (state.view === 'chat') renderChat();
       if (state.view === 'photos') renderPhotos();
       if (state.view === 'health') updateHealthUI();
       if (state.view === 'radio') renderRadio();
@@ -531,6 +547,14 @@
               kicker: '功能四',
               title: '社區廣播站',
               sub: state.mealSignedUp ? '共餐已報名，還有在地消息' : `${state.notices.length} 則最新通知`
+            })}
+            ${featureCard({
+              view: 'chat',
+              tone: 'feature-blue',
+              iconName: 'message-circle',
+              kicker: '功能五 · 即時通訊',
+              title: '找佳儒聊聊',
+              sub: `${getUnreadAdminMessages().length} 則未讀訊息，按一下就能說話`
             })}
           </div>
         </div>
@@ -1556,6 +1580,251 @@
       speakText(notice.speech, `社區廣播｜${notice.title}`);
     }
 
+    /* ===================== 💬 找佳儒聊聊（即時通訊） ===================== */
+
+    function getChatMessages() {
+      return (Array.isArray(state.messages) ? state.messages : [])
+        .filter((message) => message && (!message.targetElder || message.targetElder === CURRENT_ELDER.name))
+        .slice()
+        .sort((a, b) => {
+          const timeA = String((a && (a.createdAtISO || a.time)) || '');
+          const timeB = String((b && (b.createdAtISO || b.time)) || '');
+          return timeA.localeCompare(timeB);
+        });
+    }
+
+    function getUnreadAdminMessages() {
+      return getChatMessages().filter((message) => message.sender === 'admin' && !message.read);
+    }
+
+    function renderChatBadge() {
+      const unread = getUnreadAdminMessages().length;
+      const navDot = $('#chatNavDot');
+      if (navDot) navDot.hidden = unread === 0;
+      const badge = $('#elderChatUnread');
+      if (badge) {
+        badge.hidden = unread === 0;
+        badge.textContent = `${unread} 則新訊息`;
+      }
+    }
+
+    function updateChatStatus() {
+      const status = $('#elderChatStatus');
+      if (!status) return;
+      const mode = window.LohasAPI && typeof window.LohasAPI.getMode === 'function'
+        ? window.LohasAPI.getMode()
+        : 'detecting';
+      if (state.offline) {
+        status.textContent = '離線中，訊息會先保留，恢復連線後自動送出。';
+      } else if (mode === 'local') {
+        status.textContent = '本機即時同步中 · 佳儒後台就在另一個視窗等您';
+      } else if (mode === 'server') {
+        status.textContent = '即時連線中 · 佳儒管理員在線上';
+      } else {
+        status.textContent = '正在連線中…';
+      }
+    }
+
+    function renderChat() {
+      const container = $('#elderChatList');
+      if (!container) return;
+      const messages = getChatMessages();
+      if (messages.length === 0) {
+        container.innerHTML = '<p class="chat-empty">還沒有訊息。按下面的快速訊息，跟佳儒說聲平安吧！</p>';
+      } else {
+        container.innerHTML = messages.map((message) => {
+          const isUnread = message.sender === 'admin' && !message.read;
+          return `
+            <div class="chat-message from-${message.sender === 'admin' ? 'admin' : 'elder'}${isUnread ? ' unread' : ''}">
+              <button type="button" class="chat-bubble" data-speak-message="${esc(message.id)}" aria-label="朗讀${esc(message.senderName || '')}的訊息：${esc(message.text)}">
+                ${esc(message.text)}
+              </button>
+              <div class="chat-meta">
+                <span class="chat-speaker">${esc(message.senderName || (message.sender === 'admin' ? '佳儒管理員' : CURRENT_ELDER.name))}</span>
+                <span>${esc(message.time || '')}</span>
+                ${isUnread ? '<span class="chat-new-mark">新訊息</span>' : ''}
+              </div>
+            </div>`;
+        }).join('');
+      }
+      renderChatBadge();
+      updateChatStatus();
+      refreshIcons();
+      window.requestAnimationFrame(() => {
+        container.scrollTop = container.scrollHeight;
+      });
+    }
+
+    function handleIncomingMessages(options = {}) {
+      const messages = getChatMessages();
+      const newAdminMessages = messages.filter(
+        (message) => message.sender === 'admin' && !knownMessageIds.has(message.id)
+      );
+      const isFirstLoad = !chatInitialized;
+      messages.forEach((message) => knownMessageIds.add(message.id));
+      chatInitialized = true;
+      renderChatBadge();
+
+      if (isFirstLoad || newAdminMessages.length === 0) return;
+
+      const latest = newAdminMessages[newAdminMessages.length - 1];
+      playChime('goal');
+      showToast(`💬 佳儒傳訊息來了：${latest.text.slice(0, 26)}${latest.text.length > 26 ? '…' : ''}`);
+
+      if (state.view === 'chat') {
+        renderChat();
+        markChatRead();
+        speakText(`佳儒說：${latest.text}`, '💬 佳儒即時訊息');
+      } else {
+        speakText(`佳儒說：${latest.text}`, '💬 佳儒即時訊息');
+        renderChatBadge();
+      }
+    }
+
+    async function markChatRead() {
+      if (chatReadInFlight) return;
+      if (getUnreadAdminMessages().length === 0) return;
+      chatReadInFlight = true;
+      try {
+        const result = await window.LohasAPI.markMessagesRead('elder', CURRENT_ELDER.name);
+        if (result && result.state) applyServerState(result.state, { force: true, source: 'mutation' });
+      } catch (error) {
+        // 已讀狀態同步失敗不影響對話閱讀。
+      } finally {
+        chatReadInFlight = false;
+      }
+    }
+
+    async function sendChatMessage(rawText) {
+      const text = String(rawText || '').trim().replace(/\s+/g, ' ');
+      if (!text) {
+        showToast('請先選一句話，或在下方輸入訊息再送出。', 'warn');
+        const input = $('#elderChatInput');
+        if (input) input.focus();
+        return;
+      }
+      if (!window.LohasAPI) {
+        showToast('通訊模組尚未載入，請重新整理頁面。', 'warn');
+        return;
+      }
+      const input = $('#elderChatInput');
+      const previous = input ? input.value : '';
+      if (input) input.value = '';
+
+      let result;
+      try {
+        result = await window.LohasAPI.sendMessage({
+          sender: 'elder',
+          senderName: CURRENT_ELDER.name,
+          targetElder: CURRENT_ELDER.name,
+          text
+        });
+      } catch (error) {
+        if (input) input.value = previous || text;
+        showToast('訊息送出失敗，請再試一次。', 'warn');
+        return;
+      }
+
+      if (result && result.state) applyServerState(result.state, { force: true, source: 'mutation' });
+      playChime('success');
+      showToast(result && result.queued
+        ? '目前離線，訊息已先保留，恢復連線後會自動送出。'
+        : '訊息已送給佳儒，佳儒那一端會馬上看到！');
+      renderChat();
+      if (state.view === 'chat') markChatRead();
+    }
+
+    function resetChatVoiceButton() {
+      const button = $('#elderChatVoice');
+      if (!button) return;
+      button.classList.remove('is-listening');
+      button.setAttribute('aria-pressed', 'false');
+      button.innerHTML = `${icon('mic')}🎙️ 按住講話`;
+    }
+
+    function stopChatVoice() {
+      const recognition = chatRecognition;
+      chatRecognition = null;
+      chatListening = false;
+      resetChatVoiceButton();
+      if (recognition) {
+        try {
+          recognition.stop();
+        } catch (error) {
+          // 已停止。
+        }
+      }
+    }
+
+    function startChatVoice() {
+      if (chatListening) return;
+      const RecognitionClass = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const button = $('#elderChatVoice');
+      const input = $('#elderChatInput');
+      if (!RecognitionClass) {
+        showToast('這個瀏覽器不支援語音輸入，請用下方的大字輸入框打字。', 'warn');
+        if (input) input.focus();
+        return;
+      }
+
+      stopSpeech();
+      let finalText = '';
+      let voiceErrored = false;
+      const recognition = new RecognitionClass();
+      recognition.lang = 'zh-TW';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onresult = (event) => {
+        let interim = '';
+        for (let index = event.resultIndex; index < event.results.length; index += 1) {
+          const result = event.results[index];
+          if (result.isFinal) finalText += result[0].transcript;
+          else interim += result[0].transcript;
+        }
+        if (input) input.value = `${finalText}${interim}`.trim();
+      };
+      recognition.onerror = () => {
+        voiceErrored = true;
+        chatListening = false;
+        chatRecognition = null;
+        resetChatVoiceButton();
+        showToast('語音辨識沒有成功，請再說一次，或用下方輸入框打字。', 'warn');
+      };
+      recognition.onend = () => {
+        chatListening = false;
+        chatRecognition = null;
+        resetChatVoiceButton();
+        if (voiceErrored) return;
+        const text = (input && input.value ? input.value : finalText).trim();
+        if (text) sendChatMessage(text);
+      };
+
+      try {
+        recognition.start();
+      } catch (error) {
+        showToast('麥克風啟動失敗，請確認瀏覽器允許麥克風權限。', 'warn');
+        return;
+      }
+
+      chatRecognition = recognition;
+      chatListening = true;
+      if (button) {
+        button.classList.add('is-listening');
+        button.setAttribute('aria-pressed', 'true');
+        button.innerHTML = '🎙️ 正在聽…說完放開';
+      }
+      if (navigator.vibrate) navigator.vibrate(40);
+    }
+
+    function speakChatMessage(messageId) {
+      const message = getChatMessages().find((item) => item.id === messageId);
+      if (!message) return;
+      const speaker = message.sender === 'admin' ? '佳儒管理員' : (message.senderName || CURRENT_ELDER.name);
+      speakText(message.text, `💬 ${speaker}的訊息`);
+    }
+
     function openModal(content, size = 'modal-md') {
       const modal = $('#modal');
       const modalCard = $('#modalCard');
@@ -1610,6 +1879,7 @@
     const VIEW_TITLES = {
       home: '首頁',
       reminders: '佳儒的叮嚀',
+      chat: '找佳儒聊聊',
       photos: '老友照片牆',
       health: '健康步數與在地獎勵',
       radio: '社區語音廣播站'
@@ -1636,6 +1906,10 @@
 
       if (view === 'home') renderHome();
       if (view === 'reminders') renderReminders();
+      if (view === 'chat') {
+        renderChat();
+        markChatRead();
+      }
       if (view === 'photos') renderPhotos();
       if (view === 'health') updateHealthUI();
       if (view === 'radio') renderRadio();
@@ -1860,6 +2134,26 @@
 
       if (target.closest('[data-meal-signup]')) {
         signUpForMeal();
+        return;
+      }
+
+      const speakMessageButton = target.closest('[data-speak-message]');
+      if (speakMessageButton) {
+        speakChatMessage(speakMessageButton.dataset.speakMessage);
+        return;
+      }
+
+      const cannedButton = target.closest('[data-canned-message]');
+      if (cannedButton) {
+        sendChatMessage(cannedButton.dataset.cannedMessage);
+      }
+    });
+
+    document.addEventListener('submit', (event) => {
+      if (event.target && event.target.id === 'elderChatForm') {
+        event.preventDefault();
+        const input = $('#elderChatInput');
+        sendChatMessage(input ? input.value : '');
       }
     });
 
@@ -1873,6 +2167,11 @@
 
     document.addEventListener('pointerdown', (event) => {
       const target = event.target instanceof Element ? event.target : null;
+      if (target && target.closest('#elderChatVoice')) {
+        event.preventDefault();
+        startChatVoice();
+        return;
+      }
       const recordButton = target ? target.closest('[data-record-hold]') : null;
       if (!recordButton) return;
       event.preventDefault();
@@ -1882,16 +2181,24 @@
 
     document.addEventListener('pointerup', () => {
       if (recordingState) finishRecording(false);
+      if (chatListening) stopChatVoice();
     });
 
     document.addEventListener('pointercancel', () => {
       if (recordingState) finishRecording(true);
+      if (chatListening) stopChatVoice();
     });
 
     document.addEventListener('keydown', (event) => {
       const modal = $('#modal');
       if (!modal || modal.hidden) {
         const active = event.target instanceof Element ? event.target : null;
+        const voiceButton = active ? active.closest('#elderChatVoice') : null;
+        if (voiceButton && (event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+          event.preventDefault();
+          startChatVoice();
+          return;
+        }
         const recordButton = active ? active.closest('[data-record-hold]') : null;
         if (recordButton && (event.key === ' ' || event.key === 'Enter') && !event.repeat) {
           event.preventDefault();
@@ -1908,6 +2215,10 @@
     });
 
     document.addEventListener('keyup', (event) => {
+      if (chatListening && (event.key === ' ' || event.key === 'Enter')) {
+        event.preventDefault();
+        stopChatVoice();
+      }
       if (recordingState && (event.key === ' ' || event.key === 'Enter')) {
         event.preventDefault();
         finishRecording(false);
@@ -2103,12 +2414,13 @@
 
       renderHome();
       renderReminders();
+      renderChat();
       renderPhotos();
       updateHealthUI();
       renderRadio();
 
       const requestedView = new URLSearchParams(window.location.search).get('view');
-      const initialView = ['home', 'reminders', 'photos', 'health', 'radio'].includes(requestedView)
+      const initialView = ['home', 'reminders', 'chat', 'photos', 'health', 'radio'].includes(requestedView)
         ? requestedView
         : 'home';
       navigate(initialView, { focus: false, scroll: false });
@@ -2125,16 +2437,26 @@
         window.LohasAPI.startSync((snapshot, meta) => {
           if (!snapshot) return;
           const source = meta && meta.source;
-          const force = source === 'offline' || source === 'mutation' || source === 'queue-flushed' || !state.revision;
-          applyServerState(snapshot, { force, render: true });
+          const force = source === 'offline'
+            || source === 'mutation'
+            || source === 'queue-flushed'
+            || source === 'local'
+            || source === 'local-init'
+            || source === 'local-poll'
+            || source === 'broadcast'
+            || source === 'storage'
+            || !state.revision;
+          applyServerState(snapshot, { force, render: true, source });
         });
 
         const fresh = await window.LohasAPI.getState();
         if (fresh) applyServerState(fresh, { force: true, render: true });
+        renderChatBadge();
       }
 
       window.addEventListener('pagehide', () => {
         stopSpeech();
+        if (chatListening) stopChatVoice();
         if (state.timer.intervalId) window.clearInterval(state.timer.intervalId);
         if (window.LohasAPI) window.LohasAPI.stopSync();
       });

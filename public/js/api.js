@@ -1,7 +1,7 @@
-/* 樂活在地通｜前端 API 模組
- * - 封裝 fetch，集中處理 JSON、錯誤與 localStorage 快取
- * - 離線時讀取上次快取，並把寫入操作排入佇列，恢復連線後自動補送
- * - 提供 SSE 即時同步，SSE 中斷時自動改用每 3 秒輪詢
+/* 樂活在地通｜前端 API 模組（雙模即時同步引擎）
+ * - Node.js 伺服器模式：REST API + /api/events SSE 即時同步
+ * - GitHub Pages／純靜態模式：BroadcastChannel + localStorage 跨視窗即時同步
+ * - 兩種模式共用同一組 API 介面，前端完全不需要判斷自己跑在哪裡
  */
 (function attachLohasApi(global) {
   'use strict';
@@ -10,11 +10,170 @@
   const STATE_KEY = 'lohas-state-v2';
   const QUEUE_KEY = 'lohas-pending-actions-v2';
   const FONT_KEY = 'lohas-font-v2';
+  const SHARED_KEY = 'lohas_shared_state';
+  const CHANNEL_NAME = 'lohas_kinmen_sync';
   const CURRENT_ELDER = { name: '林阿公', group: '長青A班' };
+  const SHUTTLE_KEYS = ['hospital', 'market'];
   const QUIZ_ANSWERS = {
     'quiz-greeting': 0,
     'quiz-store': 1,
     'quiz-banquet': 2
+  };
+
+  /* 內建預設資料：靜態環境若抓不到 data/seed.json 也能直接運作。 */
+  const DEFAULT_SEED = {
+    version: 2,
+    revision: 1,
+    currentElder: CURRENT_ELDER,
+    groups: {
+      '全體長輩': ['林阿公', '陳阿嬤', '王奶奶', '李阿伯'],
+      '長青A班': ['林阿公', '陳阿嬤'],
+      '長青B班': ['王奶奶', '李阿伯']
+    },
+    reminders: [
+      {
+        id: 'reminder-medicine',
+        content: '吃降血壓藥',
+        note: '配一杯溫開水，飯後服用。',
+        time: '14:00',
+        group: '長青A班',
+        type: 'pill',
+        speech: '阿公阿嬤，佳儒提醒您，下午兩點記得吃高血壓的藥喔！',
+        doneBy: ['陳阿嬤'],
+        createdAt: '今天'
+      },
+      {
+        id: 'reminder-clinic',
+        content: '到社區活動中心量血壓',
+        note: '活動中心有志工幫您量血壓，還會送一杯溫茶。',
+        time: '16:00',
+        group: '全體長輩',
+        type: 'clinic',
+        speech: '阿公阿嬤，下午四點，請到社區活動中心量血壓，志工會在那裡等您喔！',
+        doneBy: [],
+        createdAt: '今天'
+      }
+    ],
+    photos: [],
+    steps: 4200,
+    goal: 5000,
+    coins: 8,
+    coinBuffer: 0,
+    goalBonusClaimed: false,
+    rewards: [
+      {
+        id: 'pharmacy',
+        cost: 10,
+        title: '在地藥局保健品折價券',
+        description: '保健食品現折 50 元，照顧身體更輕鬆。',
+        location: '幸福藥局（中山路 12 號）',
+        expiry: '2026/12/31',
+        icon: 'pill',
+        redeemed: false,
+        voucherCode: null
+      },
+      {
+        id: 'egg',
+        cost: 20,
+        title: '社區關懷據點免費茶葉蛋',
+        description: '運動完補充體力，一顆熱騰騰的茶葉蛋。',
+        location: '幸福里社區活動中心',
+        expiry: '每週一至週五 09:00–16:00',
+        icon: 'egg',
+        redeemed: false,
+        voucherCode: null
+      },
+      {
+        id: 'bag',
+        cost: 50,
+        title: '里長辦公室領取環保袋',
+        description: '實用又環保，陪您一起愛護幸福里。',
+        location: '幸福里里長辦公室',
+        expiry: '2026/12/31',
+        icon: 'shopping-bag',
+        redeemed: false,
+        voucherCode: null
+      }
+    ],
+    mealMembers: ['陳阿嬤', '王奶奶', '李阿伯', '張阿公', '劉阿嬤', '黃阿伯'],
+    mealCount: 6,
+    mealSignedUp: false,
+    sosAlerts: [],
+    messages: [
+      {
+        id: 'm1',
+        sender: 'admin',
+        senderName: '佳儒管理員',
+        targetElder: '林阿公',
+        text: '林阿公早安！今天古寧頭風比較大，出門散步記得多穿件外套喔！',
+        time: '08:30',
+        read: true
+      },
+      {
+        id: 'm2',
+        sender: 'elder',
+        senderName: '林阿公',
+        targetElder: '林阿公',
+        text: '好喔謝謝佳儒，我等等去活動中心找老友泡茶！',
+        time: '08:35',
+        read: true
+      }
+    ],
+    notices: [
+      {
+        id: 'medical',
+        icon: 'stethoscope',
+        category: '健康服務',
+        title: '行動醫療車明天到廟口',
+        meta: '里長辦公室 · 今天發布',
+        body: '明天早上 9:00，福安宮廟口有免費量血壓、血糖與醫師諮詢。請記得帶健保卡，慢慢來就好。',
+        speech: '里長伯廣播：明天早上九點，行動醫療車會到福安宮廟口，免費幫大家量血壓、血糖，還有醫師諮詢。請記得帶健保卡喔！'
+      },
+      {
+        id: 'meal',
+        icon: 'utensils',
+        category: '社區共餐',
+        title: '週五社區共餐，歡迎作伙來',
+        meta: '社區關懷據點 · 今天發布',
+        body: '每週五中午 11:30 在活動中心共餐，這週菜單有滷肉飯、排骨湯與時令青菜。一起吃飯，卡熱鬧。',
+        speech: '里長伯廣播：每週五中午十一點半，在社區活動中心有共餐。這週有滷肉飯、排骨湯和青菜，歡迎阿公阿嬤作伙來報名。'
+      },
+      {
+        id: 'fraud',
+        icon: 'shield-check',
+        category: '防詐提醒',
+        title: '接到陌生電話，先掛斷再查證',
+        meta: '幸福里派出所 · 今天發布',
+        body: '如果有人自稱檢察官或警察，要您匯款、交出存摺，請先掛斷電話，再打 165 反詐騙專線查證。',
+        speech: '里長伯提醒大家：接到陌生電話，說您涉案要匯款，都是詐騙。請先掛斷，再打一六五反詐騙專線查證，保護自己的退休金。'
+      }
+    ],
+    gatherings: [
+      {
+        id: 'tea-chen',
+        host: '陳阿嬤',
+        activity: '下午3點廟口泡茶聊天',
+        time: '下午 3:00',
+        place: '福安宮廟口',
+        note: '帶杯子和板凳，慢慢聊。',
+        members: ['陳阿嬤', '王奶奶']
+      },
+      {
+        id: 'tea-li',
+        host: '李阿伯',
+        activity: '傍晚5點國中操場散步',
+        time: '傍晚 5:00',
+        place: '幸福國中操場',
+        note: '一圈一圈走，邊走邊開講。',
+        members: ['李阿伯', '陳阿嬤', '王奶奶']
+      }
+    ],
+    shuttles: {
+      hospital: { eta: 5, members: ['陳阿嬤', '王奶奶', '李阿伯'], booked: false },
+      market: { eta: 14, members: ['陳阿嬤', '張阿公'], booked: false }
+    },
+    quiz: { index: 0, solved: [], lastChoice: null },
+    medBag: { selected: 0 }
   };
 
   let syncCallback = null;
@@ -23,6 +182,14 @@
   let reconnectTimer = null;
   let flushing = false;
   let stopped = true;
+
+  let channel = null;
+  let storageBound = false;
+  let backendAvailable = null; // null = 尚未偵測，true = 有 Node 後端，false = 純靜態模式
+  let localState = null;
+  let seedPromise = null;
+  let lastPolledRevision = 0;
+  const CLIENT_ID = `lohas-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
   function safeParse(value, fallback) {
     try {
@@ -36,9 +203,92 @@
     return JSON.parse(JSON.stringify(value));
   }
 
+  function nowClock() {
+    const now = new Date();
+    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function makeLocalId(prefix) {
+    return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function normalizeState(raw) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    const base = clone(DEFAULT_SEED);
+    const state = { ...base, ...source };
+
+    state.version = 2;
+    state.revision = Math.max(1, Number(source.revision) || Number(base.revision) || 1);
+    state.reminders = Array.isArray(source.reminders) ? source.reminders : base.reminders;
+    state.photos = Array.isArray(source.photos) ? source.photos : base.photos;
+    state.rewards = Array.isArray(source.rewards) ? source.rewards : base.rewards;
+    state.notices = Array.isArray(source.notices) ? source.notices : base.notices;
+    state.gatherings = Array.isArray(source.gatherings) ? source.gatherings : base.gatherings;
+    state.mealMembers = Array.isArray(source.mealMembers) ? source.mealMembers : base.mealMembers;
+    state.messages = Array.isArray(source.messages) ? source.messages : base.messages;
+    state.sosAlerts = Array.isArray(source.sosAlerts) ? source.sosAlerts : [];
+    state.steps = Math.max(0, Number(source.steps) || 0);
+    state.goal = Math.max(1, Number(source.goal) || 5000);
+    state.coins = Math.max(0, Number(source.coins) || 0);
+    state.coinBuffer = Math.max(0, Number(source.coinBuffer) || 0);
+    state.goalBonusClaimed = Boolean(source.goalBonusClaimed);
+    state.mealCount = Math.max(0, Number(source.mealCount) || state.mealMembers.length || 0);
+    state.mealSignedUp = Boolean(source.mealSignedUp);
+    state.currentElder = source.currentElder || base.currentElder;
+    state.groups = source.groups && typeof source.groups === 'object' ? source.groups : base.groups;
+
+    state.gatherings = state.gatherings.map((group) => ({
+      ...group,
+      members: Array.isArray(group && group.members) ? group.members : []
+    }));
+
+    const incomingShuttles = source.shuttles && typeof source.shuttles === 'object' ? source.shuttles : {};
+    state.shuttles = {};
+    for (const key of SHUTTLE_KEYS) {
+      const incoming = incomingShuttles[key] || {};
+      const fallback = base.shuttles[key] || {};
+      const members = Array.isArray(incoming.members)
+        ? incoming.members
+        : Array.isArray(fallback.members) ? fallback.members : [];
+      state.shuttles[key] = {
+        eta: Math.max(1, Number(incoming.eta) || Number(fallback.eta) || 5),
+        members,
+        booked: incoming.booked !== undefined
+          ? Boolean(incoming.booked)
+          : members.includes(CURRENT_ELDER.name)
+      };
+    }
+
+    state.quiz = {
+      index: Number.isInteger(source.quiz && source.quiz.index) ? source.quiz.index : 0,
+      solved: Array.isArray(source.quiz && source.quiz.solved) ? source.quiz.solved : [],
+      lastChoice: source.quiz && Number.isInteger(source.quiz.lastChoice) ? source.quiz.lastChoice : null
+    };
+    state.medBag = {
+      selected: Number.isInteger(source.medBag && source.medBag.selected) ? source.medBag.selected : 0
+    };
+
+    state.helpRequest = source.helpRequest !== undefined
+      ? source.helpRequest
+      : (state.sosAlerts.find((alert) => alert && alert.status === 'pending') || null);
+
+    return state;
+  }
+
+  /* ---------- localStorage ---------- */
+
   function readCachedState() {
     try {
       const raw = global.localStorage.getItem(STATE_KEY);
+      return raw ? safeParse(raw, null) : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function readSharedState() {
+    try {
+      const raw = global.localStorage.getItem(SHARED_KEY);
       return raw ? safeParse(raw, null) : null;
     } catch (error) {
       return null;
@@ -54,8 +304,20 @@
     }
   }
 
+  function writeSharedState(state) {
+    try {
+      global.localStorage.setItem(SHARED_KEY, JSON.stringify(state));
+    } catch (error) {
+      console.warn('本機共享狀態寫入失敗（可能超過瀏覽器容量）：', error);
+    }
+  }
+
   function getCachedState() {
-    return readCachedState();
+    const cached = readCachedState();
+    const shared = readSharedState();
+    if (!cached) return shared;
+    if (!shared) return cached;
+    return (Number(shared.revision) || 0) >= (Number(cached.revision) || 0) ? shared : cached;
   }
 
   function readQueue() {
@@ -100,7 +362,12 @@
     }
   }
 
+  /* ---------- 事件回呼 ---------- */
+
   function emit(state, meta) {
+    if (state && typeof state === 'object') {
+      lastPolledRevision = Math.max(lastPolledRevision, Number(state.revision) || 0);
+    }
     if (typeof syncCallback === 'function') {
       try {
         syncCallback(state, meta || {});
@@ -124,6 +391,8 @@
       // 忽略。
     }
   }
+
+  /* ---------- REST 呼叫 ---------- */
 
   async function request(path, options = {}) {
     const method = options.method || 'GET';
@@ -155,74 +424,253 @@
         error.payload = payload;
         throw error;
       }
+      if (!payload || typeof payload !== 'object') {
+        const error = new Error('後端回應格式不是 JSON，研判為純靜態環境。');
+        error.status = 404;
+        throw error;
+      }
       return payload;
     } finally {
       global.clearTimeout(timeout);
     }
   }
 
-  async function getState() {
-    try {
-      const state = await request('/api/state');
-      if (state && state.revision) {
-        cacheState(state);
-        emitConnection(true, { source: 'state' });
+  /* ---------- 純靜態模式：seed 初始化 ---------- */
+
+  async function loadSeed() {
+    const candidates = [
+      '../data/seed.json',
+      './data/seed.json',
+      'data/seed.json',
+      '../public/data/seed.json',
+      '/data/seed.json'
+    ];
+    for (const candidate of candidates) {
+      try {
+        const response = await fetch(candidate, { cache: 'no-store' });
+        if (!response.ok) continue;
+        const text = await response.text();
+        const data = safeParse(text, null);
+        if (data && typeof data === 'object' && Array.isArray(data.reminders)) return data;
+      } catch (error) {
+        // 換下一個路徑。
       }
-      return state;
-    } catch (error) {
-      const cached = getCachedState();
-      emitConnection(false, { source: 'cache', error: error.message });
-      return cached ? { ...cached, __offline: true } : null;
     }
+    return clone(DEFAULT_SEED);
+  }
+
+  async function ensureLocalState() {
+    if (localState) return localState;
+    const shared = readSharedState();
+    if (shared && typeof shared === 'object') {
+      localState = normalizeState(shared);
+      cacheState(localState);
+      return localState;
+    }
+    if (!seedPromise) seedPromise = loadSeed();
+    const seed = await seedPromise;
+    localState = normalizeState(seed);
+    writeSharedState(localState);
+    cacheState(localState);
+    return localState;
+  }
+
+  async function getLocalState() {
+    const shared = readSharedState();
+    if (shared && typeof shared === 'object') {
+      const incoming = normalizeState(shared);
+      if (!localState || (Number(incoming.revision) || 0) >= (Number(localState.revision) || 0)) {
+        localState = incoming;
+      }
+    }
+    if (!localState) await ensureLocalState();
+    cacheState(localState);
+    emitConnection(true, { source: 'local', mode: 'local' });
+    return localState;
   }
 
   /**
-   * 寫入 API。若離線或請求失敗，會：
-   * 1. 把操作排入 localStorage 佇列
-   * 2. 用 localUpdater 更新快取狀態，讓畫面仍有回饋
-   * 3. 恢復連線後自動補送
+   * 純靜態模式寫入：更新 localStorage、revision + 1，並透過 BroadcastChannel 廣播。
+   */
+  function publishLocal(updater, meta) {
+    const base = normalizeState(readSharedState() || localState || DEFAULT_SEED);
+    let next = base;
+    if (typeof updater === 'function') {
+      try {
+        const updated = updater(clone(base));
+        if (updated && typeof updated === 'object') next = updated;
+      } catch (error) {
+        console.warn('本機樂觀更新失敗：', error);
+      }
+    }
+    next = normalizeState(next);
+    next.revision = Math.max(Number(base.revision) || 1, Number(localState && localState.revision) || 0) + 1;
+    next.updatedAt = new Date().toISOString();
+    localState = next;
+    writeSharedState(next);
+    cacheState(next);
+
+    if (channel) {
+      try {
+        channel.postMessage({ type: 'state', state: next, sender: CLIENT_ID });
+      } catch (error) {
+        // BroadcastChannel 失敗時，storage 事件仍會接手同步。
+      }
+    }
+
+    emit(next, { source: 'local', local: true, ...(meta || {}) });
+    emitConnection(true, { source: 'local', mode: 'local' });
+    return next;
+  }
+
+  /* ---------- 跨視窗即時同步 ---------- */
+
+  function applyIncomingState(raw, source) {
+    if (backendAvailable === true) return; // 有伺服器時以 SSE 為準
+    const incoming = normalizeState(raw);
+    const currentRevision = Number(localState && localState.revision) || 0;
+    if ((Number(incoming.revision) || 0) <= currentRevision) return;
+    backendAvailable = false;
+    localState = incoming;
+    cacheState(incoming);
+    emit(incoming, { source, local: true });
+    emitConnection(true, { source, mode: 'local' });
+  }
+
+  function setupLocalSync() {
+    if (!storageBound) {
+      storageBound = true;
+      global.addEventListener('storage', (event) => {
+        if (event.key !== SHARED_KEY || !event.newValue) return;
+        const state = safeParse(event.newValue, null);
+        if (state && typeof state === 'object') applyIncomingState(state, 'storage');
+      });
+    }
+
+    if (channel || !('BroadcastChannel' in global)) return;
+    try {
+      channel = new global.BroadcastChannel(CHANNEL_NAME);
+      channel.addEventListener('message', (event) => {
+        const payload = event.data;
+        if (!payload || typeof payload !== 'object') return;
+        if (payload.sender && payload.sender === CLIENT_ID) return;
+        const state = payload.state || payload;
+        if (state && typeof state === 'object') applyIncomingState(state, 'broadcast');
+      });
+    } catch (error) {
+      channel = null;
+    }
+  }
+
+  async function detectBackend() {
+    if (backendAvailable !== null) return backendAvailable;
+    try {
+      const state = await request('/api/state', { timeout: 4500 });
+      if (state && typeof state === 'object' && Number(state.revision)) {
+        backendAvailable = true;
+        cacheState(state);
+        localState = null;
+        return true;
+      }
+    } catch (error) {
+      // 沒有後端，切換為本機同步模式。
+    }
+    backendAvailable = false;
+    return false;
+  }
+
+  /* ---------- 狀態讀取 ---------- */
+
+  async function getState() {
+    if (backendAvailable === false) {
+      return getLocalState();
+    }
+
+    try {
+      const state = await request('/api/state', { timeout: backendAvailable === true ? 9000 : 4500 });
+      if (state && typeof state === 'object' && Number(state.revision)) {
+        backendAvailable = true;
+        cacheState(state);
+        emitConnection(true, { source: 'state', mode: 'server' });
+        return state;
+      }
+      throw new Error('後端沒有回傳有效狀態。');
+    } catch (error) {
+      if (backendAvailable === true) {
+        const cached = getCachedState();
+        emitConnection(false, { source: 'cache', mode: 'server', error: error.message });
+        return cached ? { ...cached, __offline: true } : null;
+      }
+      backendAvailable = false;
+      return getLocalState();
+    }
+  }
+
+  /* ---------- 寫入 ---------- */
+
+  /**
+   * 寫入 API。
+   * - 有 Node 後端：走 REST，失敗時保留原本的離線佇列行為。
+   * - 純靜態環境：直接更新 localStorage 共享狀態並廣播給另一個視窗。
    */
   async function mutate(path, body, localUpdater) {
+    if (backendAvailable === false) {
+      const state = publishLocal(localUpdater, { path });
+      return { ok: true, state, local: true, __offline: true, __local: true };
+    }
+
     try {
-      const result = await request(path, { method: 'POST', body });
+      const result = await request(path, { method: 'POST', body, timeout: 9000 });
+      backendAvailable = true;
       if (result && result.state) {
         cacheState(result.state);
-        emit(result.state, { source: 'mutation' });
+        emit(result.state, { source: 'mutation', mode: 'server' });
       }
-      emitConnection(true, { source: 'mutation' });
+      emitConnection(true, { source: 'mutation', mode: 'server' });
       return { ...(result || {}), __offline: false };
     } catch (error) {
-      if (error.status && error.status < 500) {
-        throw error;
+      const networkLike = !error.status || error.status >= 500 || error.status === 404;
+      if (!networkLike) throw error;
+
+      if (backendAvailable === true) {
+        // 伺服器暫時斷線：保留排隊補送與樂觀更新。
+        enqueue({ path, body });
+        let cached = getCachedState();
+        if (cached && typeof localUpdater === 'function') {
+          try {
+            const updated = localUpdater(clone(cached));
+            if (updated) {
+              cached = updated;
+              cacheState(updated);
+              emit(updated, { source: 'offline', queued: true });
+            }
+          } catch (updateError) {
+            console.warn('離線樂觀更新失敗：', updateError);
+          }
+        }
+        emitConnection(false, { source: 'queue', error: error.message });
+        return {
+          ok: true,
+          queued: true,
+          offline: true,
+          error: error.message,
+          state: cached
+        };
       }
 
-      enqueue({ path, body });
-      let cached = getCachedState();
-      if (cached && typeof localUpdater === 'function') {
-        try {
-          const updated = localUpdater(clone(cached));
-          if (updated) {
-            cached = updated;
-            cacheState(updated);
-            emit(updated, { source: 'offline', queued: true });
-          }
-        } catch (updateError) {
-          console.warn('離線樂觀更新失敗：', updateError);
-        }
-      }
-      emitConnection(false, { source: 'queue', error: error.message });
-      return {
-        ok: true,
-        queued: true,
-        offline: true,
-        error: error.message,
-        state: cached
-      };
+      // 第一次就找不到後端 → 直接切換成本機即時同步模式。
+      backendAvailable = false;
+      const state = publishLocal(localUpdater, { path });
+      return { ok: true, state, local: true, __offline: true, __local: true };
     }
   }
 
   async function flushQueue() {
     if (flushing || !global.navigator.onLine) return;
+    if (backendAvailable === false) {
+      writeQueue([]);
+      return;
+    }
     const queue = readQueue();
     if (queue.length === 0) return;
 
@@ -247,6 +695,8 @@
     }
   }
 
+  /* ---------- SSE / 輪詢 ---------- */
+
   function stopPolling() {
     if (pollTimer) {
       global.clearInterval(pollTimer);
@@ -255,10 +705,14 @@
   }
 
   async function pollOnce() {
-    // 若瀏覽器沒有觸發 online 事件，輪詢也會補送離線佇列。
-    if (global.navigator.onLine) await flushQueue();
+    if (backendAvailable !== false && global.navigator.onLine) await flushQueue();
     const state = await getState();
-    if (state) emit(state, { source: 'poll', offline: Boolean(state.__offline) });
+    if (!state) return;
+    const revision = Number(state.revision) || 0;
+    // revision 沒變就不重繪，避免每 3 秒打斷長輩閱讀或聊天捲動位置。
+    if (revision && revision <= lastPolledRevision) return;
+    lastPolledRevision = revision;
+    emit(state, { source: backendAvailable === false ? 'local-poll' : 'poll', offline: Boolean(state.__offline) });
   }
 
   function startPolling() {
@@ -282,13 +736,13 @@
     if (reconnectTimer || stopped) return;
     reconnectTimer = global.setTimeout(() => {
       reconnectTimer = null;
-      if (!stopped) connectEvents();
+      if (!stopped && backendAvailable !== false) connectEvents();
     }, 10000);
   }
 
   function connectEvents() {
     closeEvents();
-    if (stopped) return;
+    if (stopped || backendAvailable === false) return;
 
     if (!('EventSource' in global)) {
       startPolling();
@@ -302,20 +756,22 @@
         if (!payload) return;
         const state = payload.state || payload;
         if (!state || typeof state !== 'object') return;
+        backendAvailable = true;
         cacheState(state);
         stopPolling();
-        emit(state, { source: 'sse' });
-        emitConnection(true, { source: 'sse' });
+        emit(state, { source: 'sse', mode: 'server' });
+        emitConnection(true, { source: 'sse', mode: 'server' });
       });
       eventSource.addEventListener('open', () => {
+        backendAvailable = true;
         stopPolling();
-        emitConnection(true, { source: 'sse' });
+        emitConnection(true, { source: 'sse', mode: 'server' });
         flushQueue();
       });
       eventSource.addEventListener('error', () => {
         closeEvents();
         startPolling();
-        emitConnection(false, { source: 'sse' });
+        emitConnection(false, { source: 'sse', mode: 'server' });
         scheduleReconnect();
       });
     } catch (error) {
@@ -324,15 +780,28 @@
     }
   }
 
-  function startSync(callback) {
+  async function startSync(callback) {
     syncCallback = callback;
     stopped = false;
-    connectEvents();
-    startPolling();
+    setupLocalSync();
+
+    const hasBackend = await detectBackend();
+    if (stopped) return;
+
+    if (hasBackend) {
+      connectEvents();
+      startPolling();
+    } else {
+      const state = await getLocalState();
+      if (stopped || !state) return;
+      emit(state, { source: 'local-init', local: true });
+      startPolling(); // 作為 BroadcastChannel 之外的安全網（每 3 秒比對 revision）
+    }
+
     global.addEventListener('online', () => {
       emitConnection(true, { source: 'browser' });
       flushQueue();
-      connectEvents();
+      if (backendAvailable !== false) connectEvents();
     });
     global.addEventListener('offline', () => {
       emitConnection(false, { source: 'browser' });
@@ -342,7 +811,7 @@
       if (document.visibilityState === 'visible') {
         pollOnce();
         flushQueue();
-        if (!eventSource) connectEvents();
+        if (!eventSource && backendAvailable !== false) connectEvents();
       }
     });
   }
@@ -357,6 +826,8 @@
       reconnectTimer = null;
     }
   }
+
+  /* ---------- 本機樂觀更新小工具 ---------- */
 
   function localAddSteps(state, amount) {
     state.steps = (Number(state.steps) || 0) + amount;
@@ -376,6 +847,18 @@
     return { earnedCoins, goalBonus };
   }
 
+  function sortMessages(state) {
+    if (!Array.isArray(state.messages)) state.messages = [];
+    state.messages.sort((a, b) => {
+      const timeA = String((a && (a.createdAtISO || a.time)) || '');
+      const timeB = String((b && (b.createdAtISO || b.time)) || '');
+      return timeA.localeCompare(timeB);
+    });
+    return state;
+  }
+
+  /* ---------- 對外 API ---------- */
+
   const API = {
     getState,
     getCachedState,
@@ -386,11 +869,18 @@
     stopSync,
     flushQueue,
 
+    /* 方便頁面顯示目前模式 */
+    getMode() {
+      if (backendAvailable === true) return 'server';
+      if (backendAvailable === false) return 'local';
+      return 'detecting';
+    },
+
     createReminder(data) {
       return mutate('/api/reminders', data, (state) => {
         const content = String(data.content || '').trim();
         state.reminders.unshift({
-          id: `offline-reminder-${Date.now()}`,
+          id: `local-reminder-${Date.now()}`,
           content,
           note: `佳儒提醒：${content}。有需要可以找社區志工幫忙。`,
           time: data.time || '14:00',
@@ -422,11 +912,13 @@
     triggerSos(data) {
       return mutate('/api/sos', data || {}, (state) => {
         const alert = {
-          id: `offline-sos-${Date.now()}`,
+          id: `local-sos-${Date.now()}`,
           elderName: (data && data.elderName) || CURRENT_ELDER.name,
           location: (data && data.location) || '幸福里福安宮前',
           createdAt: '剛剛',
-          status: 'pending'
+          createdAtISO: new Date().toISOString(),
+          status: 'pending',
+          resolvedAt: null
         };
         state.sosAlerts = Array.isArray(state.sosAlerts) ? state.sosAlerts : [];
         state.sosAlerts.unshift(alert);
@@ -437,10 +929,13 @@
 
     resolveSos(id) {
       return mutate('/api/sos/resolve', id ? { id } : {}, (state) => {
-        const alert = (state.sosAlerts || []).find((item) => item.status === 'pending');
+        const alert = id
+          ? (state.sosAlerts || []).find((item) => item.id === id)
+          : (state.sosAlerts || []).find((item) => item.status === 'pending');
         if (alert) {
           alert.status = 'resolved';
           alert.resolvedAt = '剛剛';
+          alert.resolvedAtISO = new Date().toISOString();
         }
         state.helpRequest = null;
         return state;
@@ -450,7 +945,7 @@
     createPhoto(data) {
       return mutate('/api/photos', data, (state) => {
         state.photos.unshift({
-          id: `offline-photo-${Date.now()}`,
+          id: `local-photo-${Date.now()}`,
           author: data.author || CURRENT_ELDER.name,
           title: data.title || '平安喜樂',
           image: data.image,
@@ -546,6 +1041,8 @@
         if (!state.mealMembers.includes(name)) state.mealMembers.push(name);
         state.mealCount = state.mealMembers.length;
         state.mealSignedUp = true;
+        const mealNotice = (state.notices || []).find((notice) => notice.id === 'meal');
+        if (mealNotice) mealNotice.mealCount = state.mealCount;
         return state;
       });
     },
@@ -583,7 +1080,7 @@
     createNotice(data) {
       return mutate('/api/notices', data, (state) => {
         state.notices.unshift({
-          id: `offline-notice-${Date.now()}`,
+          id: `local-notice-${Date.now()}`,
           icon: data.icon || 'megaphone',
           category: data.category || '社區消息',
           title: data.title,
@@ -595,13 +1092,72 @@
       });
     },
 
+    /* ---------- 即時雙向通訊 ---------- */
+
+    sendMessage(data) {
+      const payload = data || {};
+      const sender = payload.sender === 'admin' ? 'admin' : 'elder';
+      return mutate('/api/messages', {
+        sender,
+        senderName: payload.senderName || (sender === 'admin' ? '佳儒管理員' : CURRENT_ELDER.name),
+        targetElder: payload.targetElder || CURRENT_ELDER.name,
+        text: payload.text
+      }, (state) => {
+        const text = String(payload.text || '').trim().replace(/\s+/g, ' ');
+        if (!text) return state;
+        state.messages = Array.isArray(state.messages) ? state.messages : [];
+        state.messages.push({
+          id: makeLocalId('msg'),
+          sender,
+          senderName: payload.senderName || (sender === 'admin' ? '佳儒管理員' : CURRENT_ELDER.name),
+          targetElder: payload.targetElder || CURRENT_ELDER.name,
+          text: text.slice(0, 300),
+          time: nowClock(),
+          read: false,
+          createdAtISO: new Date().toISOString()
+        });
+        return sortMessages(state);
+      });
+    },
+
+    markMessagesRead(reader, targetElder) {
+      const who = reader === 'admin' ? 'admin' : 'elder';
+      return mutate('/api/messages/read', {
+        reader: who,
+        targetElder: targetElder || CURRENT_ELDER.name
+      }, (state) => {
+        (state.messages || []).forEach((message) => {
+          if (!message || message.read) return;
+          if (targetElder && message.targetElder !== targetElder) return;
+          const fromOther = who === 'admin' ? message.sender === 'elder' : message.sender === 'admin';
+          if (fromOther) message.read = true;
+        });
+        return state;
+      });
+    },
+
     async reset() {
-      const result = await request('/api/reset', { method: 'POST', body: {} });
-      if (result && result.state) {
-        cacheState(result.state);
-        emit(result.state, { source: 'reset' });
+      if (backendAvailable === false) {
+        seedPromise = null;
+        const seed = await loadSeed();
+        const state = publishLocal(() => normalizeState(seed), { path: '/api/reset' });
+        return { ok: true, state, local: true };
       }
-      return result;
+      try {
+        const result = await request('/api/reset', { method: 'POST', body: {} });
+        if (result && result.state) {
+          backendAvailable = true;
+          cacheState(result.state);
+          emit(result.state, { source: 'reset' });
+        }
+        return result;
+      } catch (error) {
+        backendAvailable = false;
+        seedPromise = null;
+        const seed = await loadSeed();
+        const state = publishLocal(() => normalizeState(seed), { path: '/api/reset' });
+        return { ok: true, state, local: true };
+      }
     }
   };
 

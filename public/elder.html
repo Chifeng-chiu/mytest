@@ -92,6 +92,50 @@
       </div>
     </section>
 
+    <section id="view-chat" class="app-view" hidden aria-labelledby="chatTitle">
+      <div class="page-heading">
+        <p class="eyebrow">功能五 · 即時通訊</p>
+        <h1 id="chatTitle" class="page-title" tabindex="-1">💬 找佳儒聊聊</h1>
+        <p class="page-lead">想跟佳儒說句話嗎？按大字按鈕，或按住麥克風講話，佳儒那一端會馬上收到。</p>
+      </div>
+
+      <section class="chat-panel" aria-label="與佳儒管理員的即時對話">
+        <div class="chat-panel-head">
+          <div class="chat-avatar" aria-hidden="true"><i data-lucide="heart-handshake"></i></div>
+          <div class="chat-panel-copy">
+            <h2 class="chat-panel-title">佳儒管理員</h2>
+            <p id="elderChatStatus" class="chat-panel-status" role="status" aria-live="polite">正在連線…</p>
+          </div>
+          <span id="elderChatUnread" class="chat-unread-badge" hidden>0 則新訊息</span>
+        </div>
+
+        <div id="elderChatList" class="chat-list" role="log" aria-live="polite" aria-label="與佳儒的對話紀錄">
+          <p class="chat-empty">正在載入訊息…</p>
+        </div>
+
+        <div id="elderChatQuick" class="chat-quick" role="group" aria-label="快速罐頭訊息">
+          <button type="button" class="chat-quick-btn" data-canned-message="👋 佳儒早安，我今天很平安！">👋 佳儒早安，我今天很平安！</button>
+          <button type="button" class="chat-quick-btn" data-canned-message="🍱 幫我留一份今天中午的共餐便當">🍱 幫我留一份今天中午的共餐便當</button>
+          <button type="button" class="chat-quick-btn" data-canned-message="🚗 我今天想搭接駁車去醫院">🚗 我今天想搭接駁車去醫院</button>
+          <button type="button" class="chat-quick-btn" data-canned-message="💊 我已經乖乖吃飽藥囉！">💊 我已經乖乖吃飽藥囉！</button>
+        </div>
+
+        <form id="elderChatForm" class="chat-compose" novalidate>
+          <label class="chat-input-label" for="elderChatInput">也可以在這裡打字給佳儒</label>
+          <textarea id="elderChatInput" class="chat-input" rows="2" maxlength="300" placeholder="例如：佳儒，我下午想去醫院拿藥…"></textarea>
+          <div class="chat-compose-actions">
+            <button id="elderChatVoice" type="button" class="big-btn btn-blue chat-voice" aria-label="按住麥克風講話，放開後自動送出訊息">
+              <i data-lucide="mic" aria-hidden="true"></i>🎙️ 按住講話
+            </button>
+            <button type="submit" class="big-btn btn-green chat-send">
+              <i data-lucide="send" aria-hidden="true"></i>📨 送出訊息
+            </button>
+          </div>
+          <p id="elderChatHint" class="chat-hint">小提醒：按住「🎙️ 按住講話」說完再放開，文字會自動送出。點一下訊息泡泡，還能再聽一次佳儒說的話。</p>
+        </form>
+      </section>
+    </section>
+
     <section id="view-photos" class="app-view" hidden aria-labelledby="photosTitle">
       <div class="page-heading">
         <p class="eyebrow">功能二 · 老友交流</p>
@@ -247,6 +291,10 @@
       </button>
       <button type="button" class="nav-btn" data-nav-view="health">
         <i data-lucide="footprints" aria-hidden="true"></i>健康
+      </button>
+      <button type="button" class="nav-btn" data-nav-view="chat">
+        <i data-lucide="message-circle" aria-hidden="true"></i>聊聊
+        <span id="chatNavDot" class="chat-nav-dot" hidden aria-hidden="true"></span>
       </button>
       <button type="button" class="nav-btn" data-nav-view="radio">
         <i data-lucide="radio" aria-hidden="true"></i>廣播

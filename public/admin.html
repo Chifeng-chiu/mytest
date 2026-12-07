@@ -29,9 +29,9 @@
       </div>
 
       <div class="admin-header-actions">
-        <a class="big-btn btn-blue admin-top-btn" href="./elder.html" target="_blank" rel="noopener">
-          <i data-lucide="external-link" aria-hidden="true"></i>開啟長輩端
-        </a>
+        <button id="openElderWindowBtn" type="button" class="big-btn btn-blue admin-top-btn" aria-label="並排開啟長輩端視窗，方便左右對照展示">
+          <i data-lucide="app-window" aria-hidden="true"></i>🪟 並排開啟長輩端視窗
+        </button>
         <button id="resetDemoBtn" type="button" class="big-btn btn-orange admin-top-btn">
           <i data-lucide="rotate-ccw" aria-hidden="true"></i>重置 Demo
         </button>
@@ -64,6 +64,50 @@
       </div>
       <div id="adminSosAlert"></div>
       <div id="sosHistory" class="admin-history"></div>
+    </section>
+
+    <section class="admin-card admin-section" aria-labelledby="adminChatTitle" id="adminChatSection">
+      <div class="admin-card-head">
+        <div class="admin-icon orange" aria-hidden="true"><i data-lucide="messages-square"></i></div>
+        <div class="admin-chat-heading">
+          <h2 id="adminChatTitle" class="admin-title">💬 長輩即時通訊中心</h2>
+          <p class="body-text">長輩傳來的訊息會立即出現在這裡；您的回覆也會在 1 秒內出現在長輩端並自動語音播報。</p>
+        </div>
+        <span id="adminChatUnread" class="chat-unread-badge admin-chat-unread" hidden>0 則新訊息</span>
+      </div>
+
+      <div class="chat-panel admin-chat-panel">
+        <div class="chat-panel-head">
+          <div class="chat-avatar" aria-hidden="true"><i data-lucide="user-round"></i></div>
+          <div class="chat-panel-copy">
+            <h2 class="chat-panel-title">林阿公</h2>
+            <p id="adminChatStatus" class="chat-panel-status" role="status" aria-live="polite">即時連線中…</p>
+          </div>
+          <button id="adminChatMarkRead" type="button" class="admin-chat-read-btn">✅ 全部標記已讀</button>
+        </div>
+
+        <div id="adminChatList" class="chat-list chat-list-admin" role="log" aria-live="polite" aria-label="長輩即時訊息列表">
+          <p class="chat-empty">正在載入長輩訊息…</p>
+        </div>
+
+        <div id="adminChatQuick" class="chat-quick" role="group" aria-label="快速關懷回覆">
+          <button type="button" class="chat-quick-btn" data-admin-quick="👋 阿公早安！今天身體有沒有比較舒服？">👋 阿公早安！今天身體有沒有比較舒服？</button>
+          <button type="button" class="chat-quick-btn" data-admin-quick="💊 記得按時吃藥，吃飽飯再吃喔！">💊 記得按時吃藥，吃飽飯再吃喔！</button>
+          <button type="button" class="chat-quick-btn" data-admin-quick="🍱 便當已經幫您留好了，中午 11:30 活動中心見！">🍱 便當已經幫您留好了，中午 11:30 活動中心見！</button>
+          <button type="button" class="chat-quick-btn" data-admin-quick="🚗 好，我請志工開接駁車過去接您，請在廟口稍等喔！">🚗 好，我請志工開接駁車過去接您，請在廟口稍等喔！</button>
+        </div>
+
+        <form id="adminChatForm" class="chat-compose" novalidate>
+          <label class="chat-input-label" for="adminChatInput">輸入要回覆給長輩的訊息</label>
+          <textarea id="adminChatInput" class="chat-input" rows="2" maxlength="300" placeholder="例如：阿公，我下午三點會過去找您，請在家裡稍等喔。"></textarea>
+          <div class="chat-compose-actions">
+            <button type="submit" class="big-btn btn-green chat-send">
+              <i data-lucide="send" aria-hidden="true"></i>📨 送出回覆給長輩
+            </button>
+          </div>
+          <p class="chat-hint">送出後長輩端會立即跳出訊息、播放提示音，並用語音朗讀您的關懷。</p>
+        </form>
+      </div>
     </section>
 
     <section class="admin-stats" aria-label="即時統計">

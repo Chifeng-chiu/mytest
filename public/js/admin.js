@@ -31,10 +31,17 @@ const state = {
   },
   gatherings: [],
   notices: [],
+  messages: [],
   groups: {},
+  currentElder: { name: '林阿公', group: '長青A班' },
   steps: 0,
   coins: 0
 };
+
+let knownMessageIds = new Set();
+let chatInitialized = false;
+let chatReadInFlight = false;
+let adminAudioContext = null;
 
 function icon(name) {
   return `<i data-lucide="${name}" aria-hidden="true"></i>`;
@@ -91,13 +98,48 @@ function setOfflineNotice(offline) {
   document.body.classList.toggle('is-offline', Boolean(offline));
 }
 
-function updateSyncStatus(online, source) {
+function playAdminChime(kind = 'message') {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!adminAudioContext) adminAudioContext = new AudioContextClass();
+    if (adminAudioContext.state === 'suspended') adminAudioContext.resume();
+    const notes = kind === 'message'
+      ? [880, 1108.73, 1318.51]
+      : [523.25, 659.25, 783.99];
+    const startAt = adminAudioContext.currentTime + 0.02;
+    notes.forEach((frequency, index) => {
+      const oscillator = adminAudioContext.createOscillator();
+      const gain = adminAudioContext.createGain();
+      const noteStart = startAt + index * 0.12;
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(frequency, noteStart);
+      gain.gain.setValueAtTime(0.0001, noteStart);
+      gain.gain.exponentialRampToValueAtTime(0.14, noteStart + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.42);
+      oscillator.connect(gain);
+      gain.connect(adminAudioContext.destination);
+      oscillator.start(noteStart);
+      oscillator.stop(noteStart + 0.46);
+    });
+  } catch (error) {
+    // 音效不是必要功能。
+  }
+}
+
+function updateSyncStatus(online, source, mode) {
   const status = $('#syncStatus');
   const text = $('#syncText');
   const time = $('#syncTime');
   if (!status || !text) return;
   status.dataset.state = online ? 'online' : 'offline';
-  text.textContent = online ? '即時同步中' : '離線／重試中';
+  if (!online) {
+    text.textContent = '離線／重試中';
+  } else if (mode === 'local') {
+    text.textContent = '本機即時同步中（免伺服器）';
+  } else {
+    text.textContent = '即時同步中';
+  }
   if (time) {
     const now = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
     time.textContent = `最後更新 ${now}`;
@@ -124,7 +166,17 @@ function applyServerState(snapshot, force = false) {
     ? snapshot.gatherings
     : (Array.isArray(snapshot.teaGroups) ? snapshot.teaGroups : []);
   state.notices = Array.isArray(snapshot.notices) ? snapshot.notices : [];
+  state.messages = Array.isArray(snapshot.messages)
+    ? snapshot.messages.slice().sort((a, b) => {
+        const timeA = String((a && (a.createdAtISO || a.time)) || '');
+        const timeB = String((b && (b.createdAtISO || b.time)) || '');
+        return timeA.localeCompare(timeB);
+      })
+    : state.messages;
   state.groups = snapshot.groups && typeof snapshot.groups === 'object' ? snapshot.groups : {};
+  state.currentElder = snapshot.currentElder && snapshot.currentElder.name
+    ? snapshot.currentElder
+    : state.currentElder;
   state.steps = Math.max(0, Number(snapshot.steps) || 0);
   state.coins = Math.max(0, Number(snapshot.coins) || 0);
   state.revision = incomingRevision || state.revision;
@@ -140,12 +192,14 @@ function applyServerState(snapshot, force = false) {
   }
 
   setOfflineNotice(Boolean(snapshot.__offline));
+  handleIncomingAdminMessages();
   renderAll();
 }
 
 function renderAll() {
   renderSos();
   renderStats();
+  renderChat();
   renderTracking();
   renderMeal();
   renderShuttles();
@@ -355,6 +409,176 @@ function renderNotices() {
     </article>`).join('');
 }
 
+/* ===================== 💬 長輩即時通訊中心 ===================== */
+
+function getAdminChatMessages() {
+  const target = state.currentElder && state.currentElder.name ? state.currentElder.name : '林阿公';
+  return (Array.isArray(state.messages) ? state.messages : [])
+    .filter((message) => message && (!message.targetElder || message.targetElder === target))
+    .slice()
+    .sort((a, b) => {
+      const timeA = String((a && (a.createdAtISO || a.time)) || '');
+      const timeB = String((b && (b.createdAtISO || b.time)) || '');
+      return timeA.localeCompare(timeB);
+    });
+}
+
+function getUnreadElderMessages() {
+  return getAdminChatMessages().filter((message) => message.sender === 'elder' && !message.read);
+}
+
+function handleIncomingAdminMessages() {
+  const messages = getAdminChatMessages();
+  const newElderMessages = messages.filter(
+    (message) => message.sender === 'elder' && !knownMessageIds.has(message.id)
+  );
+  const isFirstLoad = !chatInitialized;
+  messages.forEach((message) => knownMessageIds.add(message.id));
+  chatInitialized = true;
+  renderChatBadge();
+
+  if (isFirstLoad || newElderMessages.length === 0) return;
+  const latest = newElderMessages[newElderMessages.length - 1];
+  playAdminChime('message');
+  showToast(`💬 ${latest.senderName || '長輩'}傳來訊息：${latest.text.slice(0, 22)}${latest.text.length > 22 ? '…' : ''}`);
+  if (document.title.indexOf('（新訊息）') !== 0) document.title = `（新訊息）${document.title}`;
+}
+
+function renderChatBadge() {
+  const unread = getUnreadElderMessages().length;
+  const badge = $('#adminChatUnread');
+  if (badge) {
+    badge.hidden = unread === 0;
+    badge.textContent = `${unread} 則新訊息`;
+  }
+}
+
+function renderChat() {
+  const container = $('#adminChatList');
+  if (!container) return;
+  const messages = getAdminChatMessages();
+  const unread = getUnreadElderMessages().length;
+  const status = $('#adminChatStatus');
+  if (status) {
+    const mode = window.LohasAPI && typeof window.LohasAPI.getMode === 'function'
+      ? window.LohasAPI.getMode()
+      : 'detecting';
+    if (mode === 'local') {
+      status.textContent = unread > 0
+        ? `本機即時同步中 · 有 ${unread} 則長輩新訊息`
+        : '本機即時同步中 · 長輩端就在另一個視窗';
+    } else if (mode === 'server') {
+      status.textContent = unread > 0
+        ? `即時連線中 · 有 ${unread} 則長輩新訊息`
+        : '即時連線中 · 等待長輩訊息';
+    } else {
+      status.textContent = '正在連線中…';
+    }
+  }
+
+  if (messages.length === 0) {
+    container.innerHTML = '<p class="chat-empty">目前還沒有訊息。長輩從「找佳儒聊聊」送出訊息後，這裡會立即出現。</p>';
+  } else {
+    container.innerHTML = messages.map((message) => {
+      const isUnread = message.sender === 'elder' && !message.read;
+      return `
+        <div class="chat-message from-${message.sender === 'admin' ? 'admin' : 'elder'}${isUnread ? ' unread' : ''}">
+          <button type="button" class="chat-bubble" data-admin-speak-message="${esc(message.id)}" aria-label="朗讀${esc(message.senderName || '')}的訊息：${esc(message.text)}">
+            ${esc(message.text)}
+          </button>
+          <div class="chat-meta">
+            <span class="chat-speaker">${esc(message.senderName || (message.sender === 'admin' ? '佳儒管理員' : '長輩'))}</span>
+            <span>${esc(message.time || '')}</span>
+            ${isUnread ? '<span class="chat-new-mark">新訊息</span>' : ''}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  renderChatBadge();
+  refreshIcons();
+  window.requestAnimationFrame(() => {
+    container.scrollTop = container.scrollHeight;
+  });
+}
+
+async function markAdminChatRead(announce = false) {
+  if (chatReadInFlight) return;
+  if (getUnreadElderMessages().length === 0) {
+    if (announce) showToast('目前沒有未讀的長輩訊息。', 'warn');
+    return;
+  }
+  chatReadInFlight = true;
+  try {
+    const result = await window.LohasAPI.markMessagesRead('admin', state.currentElder.name);
+    if (result && result.state) applyServerState(result.state, true);
+    if (announce) showToast('已將長輩訊息全部標記為已讀。');
+    if (document.title.indexOf('（新訊息）') === 0) {
+      document.title = document.title.replace('（新訊息）', '');
+    }
+  } catch (error) {
+    showToast('標記已讀失敗，請稍後再試一次。', 'warn');
+  } finally {
+    chatReadInFlight = false;
+  }
+}
+
+async function sendAdminReply(rawText) {
+  const text = String(rawText || '').trim().replace(/\s+/g, ' ');
+  if (!text) {
+    showToast('請先輸入或選一則快速關懷再送出。', 'warn');
+    const input = $('#adminChatInput');
+    if (input) input.focus();
+    return;
+  }
+  const input = $('#adminChatInput');
+  if (input) input.value = '';
+  let result;
+  try {
+    result = await window.LohasAPI.sendMessage({
+      sender: 'admin',
+      senderName: '佳儒管理員',
+      targetElder: state.currentElder.name,
+      text
+    });
+  } catch (error) {
+    if (input) input.value = text;
+    showToast('回覆送出失敗，請稍後再試一次。', 'warn');
+    return;
+  }
+  if (result && result.state) applyServerState(result.state, true);
+  playAdminChime('success');
+  showToast(result && result.queued
+    ? '目前離線，回覆已先保留，恢復連線後會自動送出。'
+    : '已回覆長輩，長輩端會立即跳出訊息並語音播報！',
+  result && result.queued ? 'warn' : 'success');
+  if (getUnreadElderMessages().length > 0) markAdminChatRead(false);
+  renderChat();
+}
+
+function speakAdminChatMessage(messageId) {
+  const message = getAdminChatMessages().find((item) => item.id === messageId);
+  if (!message || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(message.text);
+    utterance.lang = 'zh-TW';
+    utterance.rate = 0.9;
+    window.speechSynthesis.speak(utterance);
+  } catch (error) {
+    showToast('這個瀏覽器不支援語音朗讀。', 'warn');
+  }
+}
+
+function openElderSideWindow() {
+  const popup = window.open('./elder.html', '_blank', 'width=430,height=800');
+  if (!popup) {
+    showToast('瀏覽器阻擋了彈出視窗，請允許此網站開啟彈出視窗。', 'warn');
+  } else {
+    showToast('已開啟長輩端視窗，可拖曳到右側並排展示。');
+  }
+}
+
 async function resolveSos(alertId) {
   try {
     const result = await window.LohasAPI.resolveSos(alertId);
@@ -489,6 +713,28 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  if (target.closest('#openElderWindowBtn')) {
+    openElderSideWindow();
+    return;
+  }
+
+  if (target.closest('#adminChatMarkRead')) {
+    markAdminChatRead(true);
+    return;
+  }
+
+  const quickReply = target.closest('[data-admin-quick]');
+  if (quickReply) {
+    sendAdminReply(quickReply.dataset.adminQuick);
+    return;
+  }
+
+  const speakButton = target.closest('[data-admin-speak-message]');
+  if (speakButton) {
+    speakAdminChatMessage(speakButton.dataset.adminSpeakMessage);
+    return;
+  }
+
   if (target.closest('#resetDemoBtn')) {
     handleReset();
   }
@@ -497,6 +743,11 @@ document.addEventListener('click', (event) => {
 document.addEventListener('submit', (event) => {
   if (event.target && event.target.id === 'reminderForm') handleReminderSubmit(event);
   if (event.target && event.target.id === 'noticeForm') handleNoticeSubmit(event);
+  if (event.target && event.target.id === 'adminChatForm') {
+    event.preventDefault();
+    const input = $('#adminChatInput');
+    sendAdminReply(input ? input.value : '');
+  }
 });
 
 document.addEventListener('input', (event) => {
@@ -513,7 +764,7 @@ document.addEventListener('input', (event) => {
 
 window.addEventListener('lohas:connection', (event) => {
   const detail = event.detail || {};
-  updateSyncStatus(Boolean(detail.online), detail.source);
+  updateSyncStatus(Boolean(detail.online), detail.source, detail.mode);
 });
 
 async function initAdmin() {
@@ -524,10 +775,21 @@ async function initAdmin() {
     window.LohasAPI.startSync((snapshot, meta) => {
       if (!snapshot) return;
       const source = meta && meta.source;
-      applyServerState(snapshot, source === 'offline' || source === 'mutation' || !state.revision);
+      applyServerState(
+        snapshot,
+        source === 'offline'
+          || source === 'mutation'
+          || source === 'local'
+          || source === 'local-init'
+          || source === 'local-poll'
+          || source === 'broadcast'
+          || source === 'storage'
+          || !state.revision
+      );
     });
     const fresh = await window.LohasAPI.getState();
     if (fresh) applyServerState(fresh, true);
+    renderChatBadge();
   }
 
   refreshIcons();

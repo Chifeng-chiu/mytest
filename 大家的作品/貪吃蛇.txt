@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>長者知識貪吃蛇</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f5f5f2;--fg:#1d1d1b;--card:#fff;--cell:#fbfbf8;--mut:#6b6b66;--btn:#2f6fed;--btnfg:#fff;--ov:rgba(245,245,242,.92);--bd:#d9d9d3}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16171a;--fg:#ececea;--card:#25262b;--cell:#1d1e22;--mut:#9a9a95;--btn:#5b8cff;--btnfg:#0b0b0d;--ov:rgba(22,23,26,.92);--bd:#3a3b41}}
+:root[data-theme="dark"]{--bg:#16171a;--fg:#ececea;--card:#25262b;--cell:#1d1e22;--mut:#9a9a95;--btn:#5b8cff;--btnfg:#0b0b0d;--ov:rgba(22,23,26,.92);--bd:#3a3b41}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif}
+.wrap{max-width:620px;margin:0 auto;padding:12px}
+h1{font-size:20px;margin:4px 0 8px}
+.hud{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:15px;margin-bottom:8px;align-items:center}
+.hud b{font-variant-numeric:tabular-nums}
+.x2{background:#ffb400;color:#222;border-radius:999px;padding:2px 10px;font-weight:700;display:none}
+.board{position:relative;width:100%}
+canvas{display:block;width:100%;height:auto;border:2px solid var(--bd);border-radius:8px;touch-action:none}
+.ov{position:absolute;inset:0;background:var(--ov);display:none;align-items:center;justify-content:center;padding:12px;border-radius:8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;width:100%;max-width:440px;box-sizing:border-box}
+.card h2{margin:0 0 8px;font-size:18px}
+.card p{margin:0 0 10px;line-height:1.5;font-size:15px}
+button{font:inherit;cursor:pointer}
+.opt,.go{display:block;width:100%;margin:8px 0 0;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font-size:16px;text-align:left}
+.go{background:var(--btn);color:var(--btnfg);border-color:var(--btn);text-align:center;font-weight:700}
+.pad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,52px);gap:6px;justify-content:center;margin:12px 0}
+.pad button{border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font-size:20px}
+.pad .u{grid-column:2}.pad .l{grid-row:2;grid-column:1}.pad .d{grid-row:2;grid-column:2}.pad .r{grid-row:2;grid-column:3}
+.tip{font-size:13px;color:var(--mut);text-align:center}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 2px 0 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>長者知識貪吃蛇</h1>
+  <div class="hud">
+    <span>分數 <b id="sc">0</b> / 5000</span>
+    <span>下次問答 <b id="nq">30</b> 秒</span>
+    <span class="x2" id="x2">雙倍 10 秒</span>
+  </div>
+  <div class="board">
+    <canvas id="cv"></canvas>
+    <div class="ov" id="ov"><div class="card" id="card"></div></div>
+  </div>
+  <div class="pad">
+    <button class="u" data-d="u" aria-label="上">▲</button>
+    <button class="l" data-d="l" aria-label="左">?</button>
+    <button class="d" data-d="d" aria-label="下">▼</button>
+    <button class="r" data-d="r" aria-label="右">?</button>
+  </div>
+  <div class="tip">方向鍵 / WASD / 滑動 / 按鈕控制，P 暫停<br>
+    <span class="dot" style="background:#2f6fed"></span>10 分
+    <span class="dot" style="background:#e5322d"></span>50 分
+    <span class="dot" style="background:#f5b800"></span>150 分</div>
+</div>
+<script>
+const N=30,C=20,STEP=120,TARGET=5000,QI=30,DD=10;
+const PTS={b:10,r:50,g:150},COL={b:'#2f6fed',r:'#e5322d',g:'#f5b800'};
+const cv=document.getElementById('cv'),g=cv.getContext('2d');
+cv.width=cv.height=N*C;
+const $=id=>document.getElementById(id);
+const bank=[
+['台灣的反詐騙諮詢專線是幾號？',['110','165','119'],1],
+['台灣的長照服務專線是幾號？',['1966','1999','1922'],0],
+['懷疑家人中風時，應該立刻怎麼做？',['先睡一覺觀察','自行服用阿斯匹靈','立刻撥119送醫'],2],
+['65歲以上人口占總人口達14%，稱為？',['高齡化社會','高齡社會','超高齡社會'],1],
+['為預防長者在浴室跌倒，最適合的做法是？',['地面保持濕滑好清潔','加裝扶手並鋪防滑墊','關燈節省電費'],1],
+['一般成人理想血壓的收縮壓應小於多少 mmHg？',['120','140','160'],0],
+['長者服藥時，下列哪個觀念正確？',['症狀好了就自行停藥','覺得沒效就自行加倍','遵照醫師藥師指示，不自行增減'],2],
+['預防肌少症，最好的方式是？',['多運動並攝取足夠蛋白質','整天臥床休息','完全不吃肉類與蛋豆'],0],
+['一般建議成人每週至少應有多少分鐘中等強度運動？',['30 分鐘','150 分鐘','600 分鐘'],1],
+['建議每日食鹽（鹽）攝取量約少於多少？',['6 公克','15 公克','25 公克'],0],
+['長者起床時，為避免姿勢性低血壓頭暈，應該？',['猛然起身','起身後立刻快走','先坐一下再緩慢站起'],2],
+['接到自稱「檢警人員」要求你轉帳到「安全帳戶」的電話，應該？',['照指示轉帳','掛斷並撥165查證','提供提款卡密碼'],1],
+['流感疫苗建議多久接種一次？',['每年一次','十年一次','終身一次即可'],0],
+['以下何者屬於失智症的早期警訊？',['偶爾忘記鑰匙放哪裡但能回想起來','記憶力減退影響日常生活','天氣冷會想多穿衣服'],1],
+['為預防骨質疏鬆，長者可以怎麼做？',['補充鈣質、適度曬太陽與運動','完全避免走動','大量喝含糖飲料'],0]
+];
+let S,queue=[];
+function reset(){S={snake:[{x:15,y:15},{x:14,y:15},{x:13,y:15}],dir:{x:1,y:0},nd:{x:1,y:0},score:0,foods:[],t:0,nq:QI,de:-1,state:'idle'};}
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+function show(html){$('card').innerHTML=html;$('ov').style.display='flex';}
+function hide(){$('ov').style.display='none';}
+function start(){reset();S.state='run';hide();}
+function showStart(){reset();show('<h2>準備好了嗎？</h2><p>吃藍點 +10、紅點 +50、金點 +150。每 30 秒會出現一題長者知識問答，答對後 10 秒內得分雙倍。達到 5000 分就過關！</p><button class="go" id="b0">開始遊戲</button>');$('b0').onclick=start;}
+function end(win){S.state='over';show('<h2>'+(win?'恭喜過關！':'遊戲結束')+'</h2><p>最終分數：'+S.score+'</p><button class="go" id="b0">再玩一次</button>');$('b0').onclick=start;}
+function free(){for(let k=0;k<500;k++){const p={x:Math.floor(Math.random()*N),y:Math.floor(Math.random()*N)};
+ if(!S.snake.some(s=>s.x===p.x&&s.y===p.y)&&!S.foods.some(f=>f.x===p.x&&f.y===p.y))return p;}return null;}
+function add(type){const p=free();if(p)S.foods.push({x:p.x,y:p.y,type,t:S.t});}
+function spawn(){
+ S.foods=S.foods.filter(f=>!(f.type==='r'&&S.t-f.t>12)&&!(f.type==='g'&&S.t-f.t>6));
+ const has=t=>S.foods.some(f=>f.type===t);
+ if(!has('b'))add('b');
+ if(!has('r')&&Math.random()<0.02)add('r');
+ if(!has('g')&&Math.random()<0.008)add('g');
+}
+function quiz(){
+ S.state='quiz';
+ if(!queue.length)queue=shuffle([...bank.keys()]);
+ const q=bank[queue.shift()];
+ const opts=shuffle(q[1].map((t,i)=>({t,ok:i===q[2]})));
+ show('<h2>長者知識問答</h2><p>'+q[0]+'</p>'+opts.map((o,i)=>'<button class="opt" data-i="'+i+'">'+o.t+'</button>').join(''));
+ document.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
+  const o=opts[+b.dataset.i];
+  if(o.ok)S.de=S.t+DD;
+  show('<h2>'+(o.ok?'答對了！':'答錯了')+'</h2><p>'+(o.ok?'接下來 '+DD+' 秒內得分雙倍！':'正確答案：'+q[1][q[2]])+'</p><button class="go" id="b0">繼續遊戲</button>');
+  $('b0').onclick=()=>{S.nq=S.t+QI;S.state='run';hide();};
+ });
+}
+function step(){
+ if(S.state!=='run')return;
+ S.t+=STEP/1000;
+ S.dir=S.nd;
+ const h={x:S.snake[0].x+S.dir.x,y:S.snake[0].y+S.dir.y};
+ if(h.x<0||h.y<0||h.x>=N||h.y>=N)return end(false);
+ const i=S.foods.findIndex(f=>f.x===h.x&&f.y===h.y);
+ let grow=false;
+ if(i>=0){let p=PTS[S.foods[i].type];if(S.t<S.de)p*=2;S.score+=p;S.foods.splice(i,1);grow=true;}
+ const body=grow?S.snake:S.snake.slice(0,-1);
+ if(body.some(s=>s.x===h.x&&s.y===h.y))return end(false);
+ S.snake=[h,...body];
+ if(S.score>=TARGET)return end(true);
+ spawn();
+ if(S.t>=S.nq)quiz();
+}
+function draw(){
+ g.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--cell');
+ g.fillRect(0,0,N*C,N*C);
+ S.foods.forEach(f=>{g.fillStyle=COL[f.type];g.beginPath();g.arc(f.x*C+C/2,f.y*C+C/2,C/2-2,0,7);g.fill();});
+ S.snake.forEach((s,i)=>{g.fillStyle=i?'#4cae4c':'#1f7a1f';g.beginPath();g.roundRect(s.x*C+1,s.y*C+1,C-2,C-2,5);g.fill();});
+ $('sc').textContent=S.score;
+ $('nq').textContent=Math.max(0,Math.ceil(S.nq-S.t));
+ const dbl=S.t<S.de;$('x2').style.display=dbl?'inline-block':'none';
+ if(dbl)$('x2').textContent='雙倍 '+Math.ceil(S.de-S.t)+' 秒';
+}
+function turn(d){
+ const m={u:{x:0,y:-1},d:{x:0,y:1},l:{x:-1,y:0},r:{x:1,y:0}}[d];
+ if(S.state==='run'&&!(m.x===-S.dir.x&&m.y===-S.dir.y))S.nd=m;
+}
+function pause(){
+ if(S.state==='run'){S.state='pause';show('<h2>暫停中</h2><button class="go" id="b0">繼續</button>');$('b0').onclick=()=>{S.state='run';hide();};}
+ else if(S.state==='pause'){S.state='run';hide();}
+}
+addEventListener('keydown',e=>{
+ const k={ArrowUp:'u',w:'u',W:'u',ArrowDown:'d',s:'d',S:'d',ArrowLeft:'l',a:'l',A:'l',ArrowRight:'r',d:'r',D:'r'}[e.key];
+ if(k){e.preventDefault();turn(k);}
+ else if(e.key==='p'||e.key==='P')pause();
+});
+document.querySelectorAll('.pad button').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();turn(b.dataset.d);}));
+let tx=0,ty=0;
+cv.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
+cv.addEventListener('touchend',e=>{
+ const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;
+ if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;
+ turn(Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):(dy>0?'d':'u'));
+},{passive:true});
+showStart();draw();
+setInterval(()=>{step();draw();},STEP);
+</script>
+</body>
+</html>
