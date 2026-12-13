@@ -1,0 +1,4404 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>智慧魔鏡 · Magic Mirror</title>
+
+  <!-- 科技感字體：Orbitron 用於數字，Noto Sans TC 用於中文 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --black: #000000;
+      --ink: #f2f8ff;                 /* 近白的主文字 */
+      --cyan: #8fe3ff;                /* 科技淺藍 */
+      --cyan-dim: rgba(143, 227, 255, 0.55);
+      --accent: #38bdf8;
+      --panel-gap: clamp(24px, 4.5vw, 72px);
+      --font-display: "Orbitron", "Segoe UI", sans-serif;
+      --font-zh: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--black);
+      overflow: hidden;
+    }
+
+    body {
+      color: var(--ink);
+      font-family: var(--font-zh);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ===== 視訊鏡頭（全螢幕背景） ===== */
+    #camera {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);          /* 左右翻轉，像照鏡子一樣 */
+      background: #000;
+      filter: brightness(0.9) saturate(0.92) contrast(1.04);
+      transition: filter 0.6s ease;
+    }
+
+    /* IoT 補光燈開啟時，鏡頭順便提亮當自拍燈 */
+    body.is-lamp-on #camera {
+      filter: brightness(1.14) saturate(1.05) contrast(1.02);
+    }
+
+    /* ===== 半透明黑色遮罩（確保文字清晰） ===== */
+    .scrim {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(180deg,
+          rgba(0, 0, 0, 0.62) 0%,
+          rgba(0, 0, 0, 0.30) 38%,
+          rgba(0, 0, 0, 0.38) 68%,
+          rgba(0, 0, 0, 0.72) 100%),
+        radial-gradient(ellipse at 28% 30%,
+          rgba(0, 0, 0, 0.00) 0%,
+          rgba(0, 0, 0, 0.12) 55%,
+          rgba(0, 0, 0, 0.55) 100%);
+    }
+
+    /* 淡淡掃描線，增加科技質感 */
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.5;
+      background: repeating-linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.018) 0px,
+        rgba(255, 255, 255, 0.018) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      mix-blend-mode: screen;
+    }
+
+    /* ===== AR 配件畫布（疊在視訊上） ===== */
+    .ar-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    /* ===== 左上方日期與時間 ===== */
+    .clock-panel {
+      position: fixed;
+      top: clamp(72px, 8vh, 88px);
+      left: var(--panel-gap);
+      z-index: 10;
+      animation: riseIn 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .mirror-label {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 clamp(10px, 1.6vh, 18px);
+      font-family: var(--font-display);
+      font-size: clamp(9px, 0.85vw, 12px);
+      font-weight: 500;
+      letter-spacing: 0.44em;
+      color: var(--cyan);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .mirror-label::before {
+      content: "";
+      width: clamp(22px, 3vw, 46px);
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--cyan));
+      box-shadow: 0 0 8px var(--cyan-dim);
+    }
+
+    .mirror-label .dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 10px var(--cyan);
+      animation: breathe 3.2s ease-in-out infinite;
+    }
+
+    #date {
+      margin: 0;
+      font-size: clamp(17px, 2vw, 29px);
+      font-weight: 300;
+      letter-spacing: 0.15em;
+      color: rgba(238, 247, 255, 0.86);
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85);
+    }
+
+    .time-row {
+      display: flex;
+      align-items: flex-end;
+      gap: clamp(8px, 1.1vw, 18px);
+      margin-top: clamp(2px, 0.6vh, 8px);
+    }
+
+    #time-main {
+      font-family: var(--font-display);
+      font-size: clamp(56px, 9vw, 150px);
+      font-weight: 700;
+      line-height: 0.92;
+      letter-spacing: 0.01em;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      text-shadow:
+        0 0 22px rgba(143, 227, 255, 0.28),
+        0 0 70px rgba(56, 189, 248, 0.16),
+        0 4px 30px rgba(0, 0, 0, 0.9);
+    }
+
+    #time-sec {
+      font-family: var(--font-display);
+      font-size: clamp(20px, 3.2vw, 50px);
+      font-weight: 500;
+      line-height: 1;
+      margin-bottom: clamp(8px, 1.6vw, 26px);
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 18px rgba(143, 227, 255, 0.55);
+    }
+
+    .rule {
+      width: clamp(180px, 26vw, 420px);
+      height: 1px;
+      margin-top: clamp(14px, 2.4vh, 28px);
+      background: linear-gradient(90deg,
+        rgba(143, 227, 255, 0.75),
+        rgba(143, 227, 255, 0.12) 60%,
+        transparent);
+      box-shadow: 0 0 12px rgba(143, 227, 255, 0.25);
+    }
+
+    /* ===== 右上角天氣 ===== */
+    .weather-panel {
+      position: fixed;
+      top: clamp(72px, 8vh, 88px);
+      right: var(--panel-gap);
+      z-index: 10;
+      text-align: right;
+      animation: riseIn 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+    }
+
+    .weather-place {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      margin: 0 0 clamp(8px, 1.4vh, 16px);
+      font-family: var(--font-display);
+      font-size: clamp(9px, 0.85vw, 12px);
+      font-weight: 500;
+      letter-spacing: 0.4em;
+      color: var(--cyan);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .weather-place::after {
+      content: "";
+      width: clamp(22px, 3vw, 46px);
+      height: 1px;
+      background: linear-gradient(90deg, var(--cyan), transparent);
+      box-shadow: 0 0 8px var(--cyan-dim);
+    }
+
+    .weather-temp {
+      font-family: var(--font-display);
+      font-size: clamp(54px, 6.6vw, 108px);
+      font-weight: 700;
+      line-height: 0.9;
+      letter-spacing: 0.01em;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      text-shadow:
+        0 0 22px rgba(143, 227, 255, 0.26),
+        0 0 70px rgba(56, 189, 248, 0.14),
+        0 4px 30px rgba(0, 0, 0, 0.9);
+    }
+
+    .weather-temp .unit {
+      margin-left: 0.1em;
+      font-size: 0.34em;
+      font-weight: 500;
+      color: var(--cyan);
+      text-shadow: 0 0 18px rgba(143, 227, 255, 0.5);
+    }
+
+    .weather-cond {
+      margin: clamp(10px, 1.6vh, 16px) 0 0;
+      font-size: clamp(14px, 1.5vw, 20px);
+      font-weight: 300;
+      letter-spacing: 0.2em;
+      color: rgba(238, 247, 255, 0.92);
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85);
+    }
+
+    .weather-meta {
+      margin: 10px 0 0;
+      font-family: var(--font-display);
+      font-size: clamp(9px, 0.8vw, 11px);
+      letter-spacing: 0.16em;
+      color: rgba(143, 227, 255, 0.62);
+      white-space: nowrap;
+    }
+
+    .weather-meta[hidden] { display: none !important; }
+
+    /* Loading 的三顆小點 */
+    .loading-dots {
+      display: none;
+      margin-left: 0.45em;
+      vertical-align: middle;
+    }
+
+    .loading-dots i {
+      display: inline-block;
+      width: 4px;
+      height: 4px;
+      margin-left: 3px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan-dim);
+      animation: dotBlink 1.2s ease-in-out infinite;
+    }
+
+    .loading-dots i:nth-child(2) { animation-delay: 0.18s; }
+    .loading-dots i:nth-child(3) { animation-delay: 0.36s; }
+
+    .weather-panel[data-state="loading"] .loading-dots { display: inline-block; }
+    .weather-panel[data-state="loading"] .weather-temp { opacity: 0.45; }
+
+    .weather-panel[data-state="error"] { cursor: pointer; }
+    .weather-panel[data-state="error"] .weather-cond { color: rgba(252, 165, 165, 0.9); }
+
+    /* ===== 空氣品質 / 紫外線 ===== */
+    .air-quality {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(143, 227, 255, 0.14);
+      font-family: var(--font-display);
+      font-size: clamp(9px, 0.8vw, 11px);
+      letter-spacing: 0.12em;
+      color: rgba(226, 244, 255, 0.75);
+    }
+
+    .air-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+
+    .air-label {
+      color: rgba(143, 227, 255, 0.55);
+      font-weight: 500;
+    }
+
+    .air-value {
+      font-size: 1.15em;
+      font-weight: 700;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .air-unit {
+      color: rgba(226, 244, 255, 0.42);
+      font-size: 0.82em;
+      letter-spacing: 0.05em;
+    }
+
+    .air-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #64748b;
+      box-shadow: 0 0 8px rgba(100, 116, 139, 0.6);
+    }
+
+    .air-quality[data-pm-state="good"] .air-dot {
+      background: #4ade80;
+      box-shadow: 0 0 10px rgba(74, 222, 128, 0.8);
+    }
+
+    .air-quality[data-pm-state="moderate"] .air-dot {
+      background: #fbbf24;
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.8);
+    }
+
+    .air-quality[data-pm-state="bad"] .air-dot {
+      background: #f87171;
+      box-shadow: 0 0 10px rgba(248, 113, 113, 0.8);
+    }
+
+    .air-quality[data-pm-state="bad"] .air-item:first-child .air-value { color: #fca5a5; }
+
+    .uv-tag {
+      min-width: 2.6em;
+      color: rgba(143, 227, 255, 0.62);
+      font-size: 0.86em;
+      letter-spacing: 0.08em;
+    }
+
+    /* ===== 鏡頭狀態 ===== */
+    .status-pill {
+      position: fixed;
+      left: var(--panel-gap);
+      bottom: 62px;
+      z-index: 10;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 16px;
+      border: 1px solid rgba(143, 227, 255, 0.22);
+      border-radius: 999px;
+      background: rgba(4, 12, 20, 0.42);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      font-family: var(--font-display);
+      font-size: clamp(9px, 0.8vw, 11px);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(226, 244, 255, 0.82);
+      transition: border-color 0.4s ease, color 0.4s ease;
+    }
+
+    .status-pill .led {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #fbbf24;
+      box-shadow: 0 0 10px #fbbf24;
+    }
+
+    .status-pill[data-state="live"] { border-color: rgba(143, 227, 255, 0.4); color: var(--cyan); }
+    .status-pill[data-state="live"] .led {
+      background: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan);
+      animation: breathe 2.4s ease-in-out infinite;
+    }
+
+    .status-pill[data-state="error"] { border-color: rgba(248, 113, 113, 0.4); color: #fca5a5; }
+    .status-pill[data-state="error"] .led { background: #f87171; box-shadow: 0 0 12px #f87171; }
+
+    /* ===== 鏡頭錯誤 / 授權提示 ===== */
+    .error-panel {
+      position: fixed;
+      left: 50%;
+      bottom: clamp(88px, 13vh, 132px);
+      transform: translateX(-50%);
+      z-index: 25;
+      width: min(540px, calc(100vw - 40px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: clamp(20px, 3vh, 30px) clamp(22px, 4vw, 38px);
+      text-align: center;
+      background: rgba(2, 8, 14, 0.88);
+      border: 1px solid rgba(143, 227, 255, 0.22);
+      border-radius: 18px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.7), 0 0 40px rgba(56, 189, 248, 0.06);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    .error-panel[hidden] { display: none !important; }
+
+    .error-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(16px, 2vw, 22px);
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      color: var(--cyan);
+    }
+
+    .error-detail {
+      margin: 0;
+      max-width: 34em;
+      font-size: clamp(13px, 1.3vw, 15px);
+      font-weight: 300;
+      line-height: 1.9;
+      letter-spacing: 0.05em;
+      color: rgba(230, 244, 255, 0.72);
+    }
+
+    .retry-btn {
+      margin-top: 10px;
+      padding: 12px 30px;
+      border: 1px solid rgba(143, 227, 255, 0.5);
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.08);
+      color: var(--cyan);
+      font-family: var(--font-zh);
+      font-size: 14px;
+      letter-spacing: 0.2em;
+      cursor: pointer;
+      transition: background 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+    }
+
+    .retry-btn:hover,
+    .retry-btn:focus-visible {
+      background: rgba(56, 189, 248, 0.18);
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.35);
+      transform: translateY(-1px);
+      outline: none;
+    }
+
+    /* ===== 畫面中央：毒舌穿搭建議 ===== */
+    .advice-stage {
+      position: fixed;
+      left: 50%;
+      top: 55%;
+      transform: translate(-50%, -50%);
+      z-index: 15;
+      width: min(720px, 46vw);
+      text-align: center;
+      pointer-events: none;
+      animation: fadeIn 0.9s ease both;
+    }
+
+    .advice-stage[hidden] { display: none !important; }
+
+    .advice-kicker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(9px, 0.8vw, 11px);
+      font-weight: 500;
+      letter-spacing: 0.42em;
+      color: var(--cyan);
+      white-space: nowrap;
+    }
+
+    .advice-kicker::before,
+    .advice-kicker::after {
+      content: "";
+      width: clamp(28px, 7vw, 90px);
+      height: 1px;
+    }
+
+    .advice-kicker::before { background: linear-gradient(90deg, transparent, var(--cyan-dim)); }
+    .advice-kicker::after  { background: linear-gradient(90deg, var(--cyan-dim), transparent); }
+
+    .advice-text {
+      margin: clamp(16px, 2.6vh, 28px) 0 0;
+      min-height: 3.6em;
+      font-size: clamp(22px, 3.2vw, 46px);
+      font-weight: 300;
+      line-height: 1.8;
+      letter-spacing: 0.06em;
+      color: #ffffff;
+      text-shadow:
+        0 3px 30px rgba(0, 0, 0, 0.95),
+        0 0 44px rgba(56, 189, 248, 0.12);
+    }
+
+    #advice-typed { white-space: pre-wrap; }
+
+    .caret {
+      display: inline-block;
+      width: 2px;
+      height: 0.95em;
+      margin-left: 6px;
+      vertical-align: -0.08em;
+      background: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan);
+      animation: caretBlink 0.9s steps(1) infinite;
+    }
+
+    .advice-stage.is-done .caret { display: none; }
+
+    .advice-items {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 12px;
+      margin-top: clamp(16px, 2.8vh, 28px);
+      animation: fadeUp 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .advice-items[hidden] { display: none !important; }
+
+    .advice-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 18px;
+      border: 1px solid rgba(143, 227, 255, 0.28);
+      border-radius: 999px;
+      background: rgba(4, 12, 20, 0.44);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      font-size: clamp(13px, 1.4vw, 17px);
+      font-weight: 400;
+      letter-spacing: 0.1em;
+      color: rgba(238, 247, 255, 0.92);
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.08);
+    }
+
+    .advice-item .emoji {
+      font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+      font-size: 1.4em;
+      line-height: 1;
+      filter: drop-shadow(0 0 8px rgba(143, 227, 255, 0.25));
+    }
+
+    .advice-replay {
+      pointer-events: auto;
+      display: block;
+      margin: clamp(12px, 2vh, 18px) auto 0;
+      padding: 6px 10px;
+      border: 0;
+      background: none;
+      color: rgba(143, 227, 255, 0.55);
+      font-family: var(--font-zh);
+      font-size: 11px;
+      letter-spacing: 0.24em;
+      cursor: pointer;
+      transition: color 0.25s ease;
+    }
+
+    .advice-replay[hidden] { display: none !important; }
+
+    .advice-replay:hover,
+    .advice-replay:focus-visible {
+      color: var(--cyan);
+      outline: none;
+    }
+
+    /* ===== 左側：今日行事曆 ===== */
+    .calendar-panel {
+      position: fixed;
+      left: var(--panel-gap);
+      top: clamp(300px, 36vh, 390px);
+      z-index: 16;
+      width: clamp(260px, 21vw, 320px);
+      padding: 18px;
+      border: 1px solid rgba(143, 227, 255, 0.18);
+      border-radius: 18px;
+      background: linear-gradient(160deg, rgba(8, 18, 30, 0.68), rgba(2, 8, 14, 0.5));
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.45),
+        inset 0 0 40px rgba(56, 189, 248, 0.03);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      animation: fadeIn 0.9s ease 0.2s both;
+    }
+
+    .calendar-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.28em;
+      color: var(--cyan);
+      text-transform: uppercase;
+    }
+
+    .calendar-date {
+      font-family: var(--font-display);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      color: rgba(226, 244, 255, 0.38);
+      white-space: nowrap;
+    }
+
+    .todo-list {
+      list-style: none;
+      margin: 13px 0 0;
+      padding: 0;
+      max-height: clamp(140px, 24vh, 220px);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(143, 227, 255, 0.28) transparent;
+    }
+
+    .todo-list::-webkit-scrollbar { width: 4px; }
+    .todo-list::-webkit-scrollbar-thumb {
+      background: rgba(143, 227, 255, 0.28);
+      border-radius: 99px;
+    }
+
+    .todo-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 0;
+      border-bottom: 1px solid rgba(143, 227, 255, 0.08);
+    }
+
+    .todo-item:last-child { border-bottom: 0; }
+
+    .todo-time {
+      flex: 0 0 auto;
+      min-width: 42px;
+      padding-top: 1px;
+      font-family: var(--font-display);
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .todo-text {
+      font-size: 12.5px;
+      font-weight: 300;
+      line-height: 1.6;
+      color: rgba(238, 247, 255, 0.88);
+      overflow-wrap: anywhere;
+    }
+
+    .todo-empty {
+      margin: 14px 0 4px;
+      font-size: 12px;
+      font-weight: 300;
+      letter-spacing: 0.06em;
+      color: rgba(226, 244, 255, 0.38);
+    }
+
+    .todo-form {
+      display: flex;
+      gap: 7px;
+      margin-top: 14px;
+    }
+
+    .todo-input {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 10px;
+      border: 1px solid rgba(143, 227, 255, 0.18);
+      border-radius: 9px;
+      background: rgba(0, 0, 0, 0.34);
+      color: #ffffff;
+      font-family: var(--font-zh);
+      font-size: 12px;
+      letter-spacing: 0.03em;
+      outline: none;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .todo-input::placeholder { color: rgba(226, 244, 255, 0.28); }
+    .todo-input:focus {
+      border-color: rgba(143, 227, 255, 0.5);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.16);
+    }
+
+    .todo-add {
+      flex: 0 0 auto;
+      width: 36px;
+      border: 1px solid rgba(143, 227, 255, 0.4);
+      border-radius: 9px;
+      background: rgba(56, 189, 248, 0.1);
+      color: var(--cyan);
+      font-family: var(--font-display);
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .todo-add:hover,
+    .todo-add:focus-visible {
+      background: rgba(56, 189, 248, 0.22);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.28);
+      outline: none;
+    }
+
+    .calendar-toggle {
+      display: none;
+      position: fixed;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 19;
+      padding: 14px 8px;
+      border: 1px solid rgba(143, 227, 255, 0.22);
+      border-left: 0;
+      border-radius: 0 10px 10px 0;
+      background: rgba(3, 10, 18, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--cyan);
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    /* ===== 右側：膚質報告 ===== */
+    .skin-panel {
+      position: fixed;
+      right: var(--panel-gap);
+      top: clamp(330px, 36vh, 400px);
+      z-index: 20;
+      width: min(280px, 23vw);
+      padding: 18px;
+      border: 1px solid rgba(143, 227, 255, 0.2);
+      border-radius: 18px;
+      background: linear-gradient(160deg, rgba(8, 18, 30, 0.72), rgba(2, 8, 14, 0.54));
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.5),
+        inset 0 0 40px rgba(56, 189, 248, 0.04);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      animation: fadeIn 0.5s ease both;
+    }
+
+    .skin-panel[hidden] { display: none !important; }
+
+    .skin-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .skin-sub {
+      margin: 7px 0 0;
+      font-family: var(--font-display);
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      color: rgba(143, 227, 255, 0.45);
+    }
+
+    .skin-close {
+      padding: 0 4px;
+      border: 0;
+      background: none;
+      color: rgba(226, 244, 255, 0.45);
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .skin-close:hover,
+    .skin-close:focus-visible { color: var(--cyan); outline: none; }
+
+    .skin-scores {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .score-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+      font-size: 11.5px;
+      font-weight: 300;
+      letter-spacing: 0.08em;
+      color: rgba(238, 247, 255, 0.78);
+    }
+
+    .score-value {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .score-row.is-warn .score-value { color: #fbbf24; }
+    .score-row.is-bad .score-value { color: #f87171; }
+
+    .score-bar {
+      height: 4px;
+      overflow: hidden;
+      border-radius: 99px;
+      background: rgba(143, 227, 255, 0.1);
+    }
+
+    .score-fill {
+      width: 0;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #38bdf8, #8fe3ff);
+      box-shadow: 0 0 12px rgba(143, 227, 255, 0.5);
+      transition: width 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .score-row.is-warn .score-fill {
+      background: linear-gradient(90deg, #f59e0b, #fbbf24);
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.45);
+    }
+
+    .score-row.is-bad .score-fill {
+      background: linear-gradient(90deg, #ef4444, #f87171);
+      box-shadow: 0 0 12px rgba(248, 113, 113, 0.45);
+    }
+
+    .skin-quip {
+      margin: 16px 0 0;
+      padding-left: 10px;
+      border-left: 1px solid rgba(143, 227, 255, 0.4);
+      font-size: 12.5px;
+      font-weight: 300;
+      line-height: 1.85;
+      letter-spacing: 0.04em;
+      color: rgba(238, 247, 255, 0.86);
+      min-height: 3.7em;
+    }
+
+    /* ===== AR 試穿控制列 ===== */
+    .ar-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 60px;
+      transform: translateX(-50%);
+      z-index: 18;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      max-width: calc(100vw - 32px);
+      padding: 8px 10px;
+      overflow-x: auto;
+      border: 1px solid rgba(143, 227, 255, 0.18);
+      border-radius: 999px;
+      background: rgba(3, 10, 18, 0.72);
+      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      scrollbar-width: none;
+    }
+
+    .ar-bar::-webkit-scrollbar { display: none; }
+
+    .ar-btn {
+      flex: 0 0 auto;
+      padding: 9px 14px;
+      border: 1px solid rgba(143, 227, 255, 0.16);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.02);
+      color: rgba(238, 247, 255, 0.76);
+      font-family: var(--font-zh);
+      font-size: 12px;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .ar-btn:hover,
+    .ar-btn:focus-visible {
+      border-color: rgba(143, 227, 255, 0.5);
+      color: #ffffff;
+      outline: none;
+    }
+
+    .ar-btn.is-active {
+      border-color: rgba(143, 227, 255, 0.7);
+      background: rgba(56, 189, 248, 0.2);
+      color: #ffffff;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.24);
+    }
+
+    .ar-btn--scan {
+      border-color: rgba(143, 227, 255, 0.4);
+      color: var(--cyan);
+    }
+
+    .ar-btn--scan:disabled { opacity: 0.5; cursor: wait; }
+
+    .ar-status {
+      position: fixed;
+      left: 50%;
+      bottom: 116px;
+      transform: translateX(-50%);
+      z-index: 18;
+      padding: 0;
+      font-family: var(--font-display);
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      color: rgba(226, 244, 255, 0.34);
+      white-space: nowrap;
+      pointer-events: none;
+      transition: color 0.3s ease;
+    }
+
+    /* ===== 底部新聞跑馬燈 ===== */
+    .news-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 17;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      height: 46px;
+      padding: 0 var(--panel-gap);
+      border-top: 1px solid rgba(143, 227, 255, 0.16);
+      background: rgba(1, 6, 12, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    .news-speak {
+      flex: 0 0 auto;
+      padding: 8px 14px;
+      border: 1px solid rgba(143, 227, 255, 0.32);
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.08);
+      color: var(--cyan);
+      font-family: var(--font-zh);
+      font-size: 11.5px;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .news-speak:hover,
+    .news-speak:focus-visible {
+      background: rgba(56, 189, 248, 0.2);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.25);
+      outline: none;
+    }
+
+    .ticker-window {
+      flex: 1;
+      overflow: hidden;
+      mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+    }
+
+    .ticker-track {
+      display: flex;
+      width: max-content;
+      animation: tickerScroll 70s linear infinite;
+      will-change: transform;
+    }
+
+    .news-bar:hover .ticker-track,
+    .news-bar:focus-within .ticker-track { animation-play-state: paused; }
+
+    .ticker-group {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+    }
+
+    .ticker-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding-right: 52px;
+      font-size: 12.5px;
+      font-weight: 300;
+      letter-spacing: 0.05em;
+      color: rgba(234, 246, 255, 0.8);
+      white-space: nowrap;
+    }
+
+    .ticker-item::before {
+      content: "";
+      flex: 0 0 auto;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan);
+    }
+
+    .ticker-tag {
+      color: var(--cyan);
+      font-family: var(--font-display);
+      font-size: 9px;
+      letter-spacing: 0.16em;
+    }
+
+    /* ===== 智慧燈光：畫面邊緣暖光 / 補光燈 ===== */
+    .lamp-glow {
+      position: fixed;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      background:
+        radial-gradient(ellipse at 50% 40%,
+          rgba(255, 226, 178, 0.12) 0%,
+          rgba(255, 196, 132, 0.04) 45%,
+          transparent 72%),
+        radial-gradient(ellipse at 50% 50%,
+          transparent 56%,
+          rgba(255, 178, 104, 0.17) 100%);
+      box-shadow:
+        inset 0 0 150px rgba(255, 184, 118, 0.34),
+        inset 0 0 46px rgba(255, 234, 198, 0.2);
+      mix-blend-mode: screen;
+    }
+
+    body.is-lamp-on .lamp-glow { opacity: 1; }
+
+    /* ===== 右側資訊堆疊：今日運勢 + 球賽快訊 ===== */
+    .side-stack {
+      position: fixed;
+      right: var(--panel-gap);
+      top: clamp(268px, 38vh, 330px);
+      z-index: 12;
+      width: min(280px, 21vw);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      transition: opacity 0.35s ease, transform 0.35s ease, visibility 0.35s ease;
+    }
+
+    .side-scroll {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      max-height: calc(100vh - 320px);
+      overflow-y: auto;
+      padding: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(143, 227, 255, 0.24) transparent;
+    }
+
+    .side-scroll::-webkit-scrollbar { width: 4px; }
+    .side-scroll::-webkit-scrollbar-thumb {
+      background: rgba(143, 227, 255, 0.24);
+      border-radius: 99px;
+    }
+
+    .side-stack.is-dimmed {
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-8px);
+      pointer-events: none;
+    }
+
+    .stack-close {
+      display: none;
+      position: absolute;
+      top: -12px;
+      right: -10px;
+      z-index: 3;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 1px solid rgba(143, 227, 255, 0.3);
+      border-radius: 50%;
+      background: rgba(3, 10, 18, 0.94);
+      color: rgba(226, 244, 255, 0.7);
+      font-size: 12px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .stack-close:hover,
+    .stack-close:focus-visible { color: var(--cyan); outline: none; }
+
+    .glass-card {
+      padding: 13px 14px;
+      border: 1px solid rgba(143, 227, 255, 0.16);
+      border-radius: 16px;
+      background: linear-gradient(160deg, rgba(8, 18, 30, 0.66), rgba(2, 8, 14, 0.46));
+      box-shadow:
+        0 18px 44px rgba(0, 0, 0, 0.42),
+        inset 0 0 34px rgba(56, 189, 248, 0.03);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      animation: fadeUp 0.8s ease 0.35s both;
+    }
+
+    .glass-card.is-flash { animation: cardFlash 1.5s ease; }
+
+    @keyframes cardFlash {
+      0%, 100% {
+        border-color: rgba(143, 227, 255, 0.16);
+        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
+      }
+      30% {
+        border-color: rgba(143, 227, 255, 0.85);
+        box-shadow: 0 0 34px rgba(56, 189, 248, 0.45);
+      }
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-src {
+      font-family: var(--font-display);
+      font-size: 8px;
+      letter-spacing: 0.16em;
+      color: rgba(143, 227, 255, 0.42);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .icon-btn {
+      padding: 2px 4px;
+      border: 0;
+      border-radius: 6px;
+      background: none;
+      color: rgba(226, 244, 255, 0.42);
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      transition: color 0.2s ease, background 0.2s ease;
+    }
+
+    .icon-btn:hover,
+    .icon-btn:focus-visible {
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.12);
+      outline: none;
+    }
+
+    /* --- 運勢 --- */
+    .fortune-stars {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      margin: 10px 0 2px;
+      font-size: 17px;
+      line-height: 1;
+      filter: drop-shadow(0 0 6px rgba(143, 227, 255, 0.35));
+    }
+
+    .fortune-stars .star {
+      color: rgba(143, 227, 255, 0.16);
+      transition: color 0.4s ease, text-shadow 0.4s ease;
+    }
+
+    .fortune-stars .star.is-on {
+      color: #ffd479;
+      text-shadow: 0 0 10px rgba(255, 212, 121, 0.55);
+    }
+
+    .fortune-quip {
+      margin: 7px 0 9px;
+      font-size: 11.5px;
+      font-weight: 300;
+      line-height: 1.7;
+      letter-spacing: 0.03em;
+      color: rgba(238, 247, 255, 0.84);
+      min-height: 3.2em;
+    }
+
+    .fortune-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .fortune-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border: 1px solid rgba(143, 227, 255, 0.16);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.3);
+      font-size: 10.5px;
+      color: rgba(238, 247, 255, 0.86);
+      white-space: nowrap;
+    }
+
+    .chip-label {
+      color: rgba(143, 227, 255, 0.5);
+      font-size: 9px;
+      letter-spacing: 0.08em;
+    }
+
+    .chip-swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.35);
+      transition: background 0.4s ease, box-shadow 0.4s ease;
+    }
+
+    /* --- 球賽計分板 --- */
+    .sports-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 9px;
+    }
+
+    .game-card {
+      padding: 7px 9px;
+      border: 1px solid rgba(143, 227, 255, 0.1);
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.26);
+    }
+
+    .game-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    .game-league {
+      font-family: var(--font-display);
+      font-size: 8px;
+      letter-spacing: 0.14em;
+      color: var(--cyan);
+    }
+
+    .game-status {
+      font-size: 9px;
+      letter-spacing: 0.04em;
+      color: rgba(226, 244, 255, 0.42);
+      text-align: right;
+    }
+
+    .game-status.is-live { color: #fca5a5; }
+
+    .game-team {
+      display: grid;
+      grid-template-columns: 34px 1fr auto;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 0;
+      font-size: 11.5px;
+      color: rgba(238, 247, 255, 0.66);
+    }
+
+    .game-team.is-winner { color: #ffffff; font-weight: 500; }
+
+    .team-abbr {
+      font-family: var(--font-display);
+      font-size: 8.5px;
+      letter-spacing: 0.06em;
+      color: rgba(143, 227, 255, 0.45);
+    }
+
+    .game-team.is-winner .team-abbr { color: var(--cyan); }
+
+    .team-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .team-score {
+      font-family: var(--font-display);
+      font-size: 12.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sports-note {
+      margin: 8px 0 2px;
+      font-size: 9.5px;
+      letter-spacing: 0.05em;
+      color: rgba(226, 244, 255, 0.32);
+    }
+
+    /* ===== e-family IoT 智慧家庭控制中心 ===== */
+    .iot-toggle {
+      position: fixed;
+      right: 0;
+      top: 62%;
+      transform: translateY(-50%);
+      z-index: 32;
+      padding: 15px 8px;
+      border: 1px solid rgba(143, 227, 255, 0.22);
+      border-right: 0;
+      border-radius: 10px 0 0 10px;
+      background: rgba(3, 10, 18, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--cyan);
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+      transition: background 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+
+    .iot-toggle:hover,
+    .iot-toggle:focus-visible {
+      background: rgba(56, 189, 248, 0.16);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.2);
+      outline: none;
+    }
+
+    .iot-toggle[aria-expanded="true"] {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .iot-panel {
+      position: fixed;
+      right: 0;
+      top: 50%;
+      z-index: 30;
+      width: min(320px, 88vw);
+      max-height: 86vh;
+      overflow-y: auto;
+      padding: 20px 18px;
+      border: 1px solid rgba(143, 227, 255, 0.2);
+      border-right: 0;
+      border-radius: 18px 0 0 18px;
+      background: linear-gradient(160deg, rgba(8, 18, 30, 0.92), rgba(2, 8, 14, 0.88));
+      box-shadow:
+        -22px 0 60px rgba(0, 0, 0, 0.55),
+        inset 0 0 40px rgba(56, 189, 248, 0.04);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      transform: translate(105%, -50%);
+      visibility: hidden;
+      transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.4s;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(143, 227, 255, 0.28) transparent;
+    }
+
+    .iot-panel.is-open {
+      transform: translate(0, -50%);
+      visibility: visible;
+    }
+
+    .iot-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .iot-sub {
+      margin: 5px 0 0;
+      font-family: var(--font-display);
+      font-size: 9px;
+      letter-spacing: 0.16em;
+      color: rgba(226, 244, 255, 0.34);
+    }
+
+    .iot-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 16px;
+    }
+
+    .iot-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 13px;
+      border: 1px solid rgba(143, 227, 255, 0.14);
+      border-radius: 13px;
+      background: rgba(0, 0, 0, 0.3);
+      transition: border-color 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
+    }
+
+    .iot-item.is-on {
+      border-color: rgba(143, 227, 255, 0.42);
+      background: rgba(56, 189, 248, 0.09);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.14);
+    }
+
+    .iot-info {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+
+    .iot-emoji {
+      font-size: 20px;
+      line-height: 1;
+      filter: grayscale(0.55) opacity(0.75);
+      transition: filter 0.3s ease;
+    }
+
+    .iot-item.is-on .iot-emoji { filter: none; }
+
+    .iot-name {
+      margin: 0;
+      font-size: 12.5px;
+      letter-spacing: 0.02em;
+      color: rgba(238, 247, 255, 0.9);
+    }
+
+    .iot-state {
+      margin: 3px 0 0;
+      font-family: var(--font-display);
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      color: rgba(226, 244, 255, 0.4);
+      transition: color 0.3s ease;
+    }
+
+    .iot-item.is-on .iot-state { color: var(--cyan); }
+
+    .iot-switch {
+      position: relative;
+      flex: 0 0 auto;
+      width: 44px;
+      height: 24px;
+      padding: 0;
+      border: 1px solid rgba(143, 227, 255, 0.24);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      cursor: pointer;
+      transition: background 0.28s ease, border-color 0.28s ease;
+    }
+
+    .iot-switch .knob {
+      position: absolute;
+      top: 50%;
+      left: 3px;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: rgba(226, 244, 255, 0.55);
+      transform: translateY(-50%);
+      transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.28s ease, box-shadow 0.28s ease;
+    }
+
+    .iot-switch[aria-checked="true"] {
+      background: rgba(56, 189, 248, 0.42);
+      border-color: rgba(143, 227, 255, 0.75);
+    }
+
+    .iot-switch[aria-checked="true"] .knob {
+      left: 23px;
+      background: #ffffff;
+      box-shadow: 0 0 10px rgba(143, 227, 255, 0.9);
+    }
+
+    .iot-switch:focus-visible {
+      outline: 2px solid rgba(143, 227, 255, 0.6);
+      outline-offset: 3px;
+    }
+
+    .iot-temp {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: -3px;
+      padding: 8px 13px;
+      border: 1px solid rgba(143, 227, 255, 0.1);
+      border-radius: 11px;
+      background: rgba(0, 0, 0, 0.24);
+    }
+
+    .temp-btn {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 1px solid rgba(143, 227, 255, 0.28);
+      border-radius: 7px;
+      background: rgba(56, 189, 248, 0.08);
+      color: var(--cyan);
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      transition: background 0.2s ease, opacity 0.2s ease;
+    }
+
+    .temp-btn:disabled { opacity: 0.28; cursor: not-allowed; }
+    .temp-btn:not(:disabled):hover { background: rgba(56, 189, 248, 0.22); }
+
+    .temp-value {
+      min-width: 56px;
+      text-align: center;
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 700;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ===== 語音聲控 ===== */
+    .voice-toast {
+      position: fixed;
+      left: 50%;
+      bottom: 148px;
+      transform: translate(-50%, 10px);
+      z-index: 22;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: min(600px, 88vw);
+      padding: 10px 18px;
+      border: 1px solid rgba(143, 227, 255, 0.26);
+      border-radius: 999px;
+      background: rgba(2, 10, 18, 0.86);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      color: #eaf6ff;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
+    }
+
+    .voice-toast.is-visible {
+      opacity: 1;
+      visibility: visible;
+      transform: translate(-50%, 0);
+    }
+
+    .voice-toast.is-listening { border-color: rgba(248, 113, 113, 0.5); }
+
+    .voice-wave {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: flex-end;
+      gap: 2px;
+      height: 12px;
+    }
+
+    .voice-wave i {
+      width: 2px;
+      height: 100%;
+      border-radius: 2px;
+      background: var(--cyan);
+      transform-origin: bottom;
+      animation: voiceWave 0.9s ease-in-out infinite;
+    }
+
+    .voice-wave i:nth-child(2) { animation-delay: 0.15s; }
+    .voice-wave i:nth-child(3) { animation-delay: 0.3s; }
+    .voice-toast.is-listening .voice-wave i { background: #fca5a5; }
+
+    @keyframes voiceWave {
+      0%, 100% { transform: scaleY(0.3); }
+      50%      { transform: scaleY(1); }
+    }
+
+    .voice-heard {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ar-btn--voice {
+      border-color: rgba(143, 227, 255, 0.4);
+      color: var(--cyan);
+    }
+
+    .ar-btn--voice.is-listening {
+      border-color: rgba(248, 113, 113, 0.72);
+      background: rgba(248, 113, 113, 0.16);
+      color: #fecaca;
+      animation: micPulse 1.5s ease-out infinite;
+    }
+
+    .ar-btn--voice:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      color: rgba(226, 244, 255, 0.5);
+    }
+
+    @keyframes micPulse {
+      0%   { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.5); }
+      70%  { box-shadow: 0 0 0 9px rgba(248, 113, 113, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0); }
+    }
+
+    .fortune-toggle { display: none; }
+
+    /* ===== 啟動畫面 ===== */
+    .start-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.13), rgba(0, 0, 0, 0) 55%),
+        #000000;
+      transition: opacity 0.7s ease, visibility 0.7s ease;
+    }
+
+    .start-screen[hidden] { display: none !important; }
+
+    .start-screen.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .start-screen::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.35;
+      background: repeating-linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.025) 0px,
+        rgba(255, 255, 255, 0.025) 1px,
+        transparent 1px,
+        transparent 4px
+      );
+    }
+
+    .start-screen::after {
+      content: "";
+      position: absolute;
+      width: min(72vw, 620px);
+      aspect-ratio: 1;
+      border: 1px solid rgba(143, 227, 255, 0.08);
+      border-radius: 50%;
+      box-shadow: inset 0 0 120px rgba(56, 189, 248, 0.06);
+      pointer-events: none;
+    }
+
+    .start-inner {
+      position: relative;
+      z-index: 1;
+      max-width: 720px;
+      text-align: center;
+    }
+
+    .start-eyebrow {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(9px, 0.9vw, 12px);
+      font-weight: 500;
+      letter-spacing: 0.5em;
+      color: var(--cyan);
+      text-transform: uppercase;
+    }
+
+    .start-title {
+      margin: clamp(14px, 2.6vh, 24px) 0 0;
+      font-size: clamp(30px, 4.8vw, 60px);
+      font-weight: 300;
+      letter-spacing: 0.12em;
+      color: #ffffff;
+      text-shadow: 0 0 40px rgba(56, 189, 248, 0.18);
+    }
+
+    .start-desc {
+      margin: clamp(16px, 2.6vh, 24px) 0 0;
+      font-size: clamp(13px, 1.3vw, 15px);
+      font-weight: 300;
+      line-height: 2;
+      letter-spacing: 0.06em;
+      color: rgba(230, 244, 255, 0.6);
+    }
+
+    .start-btn {
+      margin-top: clamp(28px, 5vh, 44px);
+      padding: 16px 46px;
+      border: 1px solid rgba(143, 227, 255, 0.55);
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.06);
+      color: var(--cyan);
+      font-family: var(--font-zh);
+      font-size: clamp(15px, 1.4vw, 17px);
+      font-weight: 400;
+      letter-spacing: 0.28em;
+      cursor: pointer;
+      animation: buttonGlow 3.2s ease-in-out infinite;
+      transition: background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .start-btn:hover,
+    .start-btn:focus-visible {
+      background: rgba(56, 189, 248, 0.16);
+      transform: translateY(-2px);
+      box-shadow: 0 0 46px rgba(56, 189, 248, 0.4);
+      outline: none;
+    }
+
+    .start-note {
+      margin: 18px 0 0;
+      font-size: 11px;
+      font-weight: 300;
+      letter-spacing: 0.08em;
+      color: rgba(230, 244, 255, 0.3);
+    }
+
+    /* ===== 動畫 ===== */
+    @keyframes riseIn {
+      from { opacity: 0; transform: translateY(18px); filter: blur(6px); }
+      to   { opacity: 1; transform: translateY(0);    filter: blur(0); }
+    }
+
+    @keyframes breathe {
+      0%, 100% { opacity: 1; }
+      50%      { opacity: 0.35; }
+    }
+
+    @keyframes dotBlink {
+      0%, 100% { opacity: 0.2; transform: translateY(0); }
+      50%      { opacity: 1;   transform: translateY(-2px); }
+    }
+
+    @keyframes caretBlink {
+      0%, 49%   { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes buttonGlow {
+      0%, 100% { box-shadow: 0 0 0 rgba(56, 189, 248, 0), inset 0 0 12px rgba(56, 189, 248, 0.05); }
+      50%      { box-shadow: 0 0 34px rgba(56, 189, 248, 0.26), inset 0 0 18px rgba(56, 189, 248, 0.12); }
+    }
+
+    @keyframes tickerScroll {
+      from { transform: translateX(0); }
+      to   { transform: translateX(-50%); }
+    }
+
+    /* ===== 小螢幕微調 ===== */
+    @media (max-width: 1280px) {
+      .status-pill { display: none; }
+
+      .advice-stage { width: min(620px, 48vw); }
+
+      .calendar-panel {
+        left: 0;
+        top: 50%;
+        width: min(300px, 86vw);
+        transform: translate(-105%, -50%);
+        transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        animation: none;
+      }
+
+      .calendar-panel.is-open { transform: translate(0, -50%); }
+
+      .calendar-toggle { display: block; }
+
+      .skin-panel {
+        left: 50%;
+        right: auto;
+        top: 50%;
+        width: min(360px, 88vw);
+        transform: translate(-50%, -50%);
+      }
+    }
+
+    @media (max-width: 900px) {
+      #time-main { font-size: clamp(52px, 13vw, 112px); }
+      .advice-stage { top: 48%; width: 84vw; }
+      .ar-bar { bottom: 56px; max-width: calc(100vw - 20px); }
+      .news-bar { height: 44px; gap: 10px; }
+      .news-speak { padding: 7px 11px; font-size: 11px; }
+      .ticker-item { padding-right: 38px; font-size: 12px; }
+    }
+
+    @media (max-width: 760px) {
+      .weather-panel {
+        top: auto;
+        bottom: 122px;
+        text-align: right;
+      }
+      .weather-temp { font-size: clamp(32px, 8vw, 46px); }
+      .weather-cond { font-size: 12px; letter-spacing: 0.1em; }
+      .weather-meta { display: none !important; }
+      .weather-place { letter-spacing: 0.24em; }
+      .air-quality {
+        gap: 5px 10px;
+        margin-top: 9px;
+        padding-top: 8px;
+        font-size: 8.5px;
+      }
+      .air-item { gap: 5px; }
+
+      .advice-stage { top: 46%; width: 88vw; }
+      .advice-text {
+        font-size: clamp(19px, 5vw, 26px);
+        min-height: 5.4em;
+        letter-spacing: 0.04em;
+        line-height: 1.85;
+      }
+      .advice-kicker { letter-spacing: 0.28em; gap: 10px; }
+      .advice-item { padding: 8px 14px; font-size: 13px; }
+      .start-title { letter-spacing: 0.08em; }
+      .start-desc br { display: none; }
+      .start-btn { padding: 14px 34px; letter-spacing: 0.2em; }
+
+      .news-bar { padding: 0 12px; }
+      .ticker-tag { display: none; }
+      .ar-btn { padding: 8px 11px; font-size: 11px; }
+      .ar-status { display: none; }
+      .skin-quip { font-size: 12px; }
+    }
+
+    @media (max-width: 600px) {
+      :root { --panel-gap: 20px; }
+      #time-main { font-size: clamp(56px, 17vw, 96px); }
+      .mirror-label { letter-spacing: 0.3em; }
+      #date { letter-spacing: 0.08em; }
+      .status-pill { letter-spacing: 0.1em; }
+      .news-speak { font-size: 10.5px; letter-spacing: 0.02em; padding: 7px 9px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .clock-panel,
+      .weather-panel { animation: none; }
+      .mirror-label .dot,
+      .status-pill[data-state="live"] .led,
+      .loading-dots i,
+      .caret,
+      .start-btn { animation: none; }
+      .ticker-track { animation: none; }
+      .ar-btn--voice.is-listening,
+      .voice-wave i { animation: none; }
+    }
+
+    /* ===== 運勢 / 球賽 / IoT / 語音的響應式調整 ===== */
+    @media (max-height: 700px) and (min-width: 1261px) {
+      .glass-card { padding: 12px 14px; }
+      .fortune-quip { margin: 6px 0 8px; min-height: 3em; }
+    }
+
+    @media (max-width: 1260px) {
+      /* 中小螢幕：運勢與球賽改成置中彈窗，由「🔮 運勢」按鈕開啟 */
+      .side-stack {
+        left: 50%;
+        right: auto;
+        top: 50%;
+        width: min(340px, 90vw);
+        z-index: 26;
+        transform: translate(-50%, -50%);
+        opacity: 0;
+        visibility: hidden;
+      }
+
+      .side-scroll {
+        max-height: 74vh;
+        padding: 2px 4px;
+      }
+
+      .side-stack.is-modal { opacity: 1; visibility: visible; }
+
+      .side-stack.is-dimmed {
+        opacity: 0;
+        visibility: hidden;
+        transform: translate(-50%, -50%);
+      }
+
+      .stack-close { display: block; }
+      .fortune-toggle { display: inline-flex; order: -1; }
+    }
+
+    @media (max-width: 900px) {
+      .voice-toast { bottom: 142px; font-size: 12px; padding: 9px 14px; }
+      .iot-toggle { top: 58%; padding: 13px 7px; }
+      .iot-panel { width: min(300px, 90vw); padding: 18px 15px; }
+    }
+
+    @media (max-width: 760px) {
+      .voice-toast { bottom: 132px; max-width: 90vw; }
+      .ar-btn--voice { padding: 8px 11px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 鏡頭畫面 -->
+  <video id="camera" playsinline autoplay muted aria-hidden="true"></video>
+
+  <!-- 遮罩層 -->
+  <div class="scrim" aria-hidden="true"></div>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- IoT 補光燈暖光層 -->
+  <div id="lamp-glow" class="lamp-glow" aria-hidden="true"></div>
+
+  <!-- AR 配件 / 膚質掃描畫布 -->
+  <canvas id="ar-canvas" class="ar-canvas" aria-hidden="true"></canvas>
+
+  <!-- 左上方時間面板 -->
+  <header class="clock-panel">
+    <p class="mirror-label"><span class="dot"></span>智慧魔鏡 · Magic Mirror</p>
+    <p id="date" aria-live="off">—</p>
+    <div class="time-row">
+      <span id="time-main">--:--</span>
+      <span id="time-sec">--</span>
+    </div>
+    <div class="rule" aria-hidden="true"></div>
+  </header>
+
+  <!-- 右上角天氣 -->
+  <aside id="weather" class="weather-panel" data-state="loading" role="status" aria-live="polite">
+    <p class="weather-place">金門 · Kinmen</p>
+    <div class="weather-temp">
+      <span id="weather-temp">--</span><span class="unit">°C</span>
+    </div>
+    <p id="weather-cond" class="weather-cond">
+      <span id="weather-cond-text">正在取得天氣</span><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    </p>
+    <p id="weather-meta" class="weather-meta" hidden></p>
+    <div id="air-quality" class="air-quality" aria-label="空氣品質與紫外線">
+      <span class="air-item">
+        <span class="air-label">PM2.5</span>
+        <span id="pm25-value" class="air-value">--</span>
+        <span class="air-unit">µg/m³</span>
+        <span id="pm25-dot" class="air-dot" aria-hidden="true"></span>
+      </span>
+      <span class="air-item">
+        <span class="air-label">UV</span>
+        <span id="uv-value" class="air-value">--</span>
+        <span id="uv-tag" class="uv-tag">--</span>
+      </span>
+    </div>
+  </aside>
+
+  <!-- 右側：今日毒舌運勢 + 球賽快訊 -->
+  <div id="side-stack" class="side-stack" aria-label="今日運勢與球賽快訊">
+    <button id="stack-close" class="stack-close" type="button" aria-label="關閉運勢面板">✕</button>
+
+    <div class="side-scroll">
+      <section class="glass-card fortune-card" id="fortune-card" aria-label="今日毒舌運勢">
+        <div class="card-head">
+          <p class="panel-title">今日運勢 · Fortune</p>
+          <button id="fortune-speak" class="icon-btn" type="button" aria-label="語音播報今日運勢">🔊</button>
+        </div>
+        <div id="fortune-stars" class="fortune-stars" role="img" aria-label="綜合運勢星等"></div>
+        <p id="fortune-quip" class="fortune-quip"></p>
+        <div class="fortune-meta">
+          <span class="fortune-chip">
+            <span class="chip-label">幸運色</span>
+            <span id="fortune-swatch" class="chip-swatch" aria-hidden="true"></span>
+            <span id="fortune-color">—</span>
+          </span>
+          <span class="fortune-chip">
+            <span class="chip-label">幸運單品</span>
+            <span id="fortune-item">—</span>
+          </span>
+        </div>
+      </section>
+
+      <section class="glass-card sports-card" aria-label="球賽比分快訊">
+        <div class="card-head">
+          <p class="panel-title">球賽快訊 · Scores</p>
+          <span id="sports-source" class="card-src">DEMO</span>
+        </div>
+        <div id="sports-list" class="sports-list"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- 左側：今日行事曆與待辦 -->
+  <section id="calendar-panel" class="calendar-panel" aria-label="今日行事曆與待辦">
+    <div class="calendar-head">
+      <p class="panel-title">今日行程 · Agenda</p>
+      <span id="calendar-date" class="calendar-date">TODAY</span>
+    </div>
+    <ul id="todo-list" class="todo-list"></ul>
+    <form id="todo-form" class="todo-form" autocomplete="off">
+      <input
+        id="todo-input"
+        class="todo-input"
+        type="text"
+        maxlength="60"
+        placeholder="新增待辦，如：16:00 買晚餐"
+        aria-label="新增今日待辦事項"
+      >
+      <button class="todo-add" type="submit" aria-label="新增待辦">＋</button>
+    </form>
+  </section>
+
+  <button id="calendar-toggle" class="calendar-toggle" type="button" aria-label="開啟今日行程" aria-expanded="false">📅</button>
+
+  <!-- 畫面中央：毒舌穿搭建議（打字機效果） -->
+  <section id="advice" class="advice-stage" hidden>
+    <p class="advice-kicker">毒舌管家 · 今日穿搭</p>
+    <p class="advice-text">
+      <span id="advice-typed"></span><span class="caret" aria-hidden="true"></span>
+    </p>
+    <div id="advice-items" class="advice-items" hidden></div>
+    <button id="advice-replay" class="advice-replay" type="button" hidden>🔊 重播語音</button>
+  </section>
+
+  <!-- 右側：膚質氣色報告 -->
+  <section id="skin-panel" class="skin-panel" aria-label="今日膚質報告" hidden>
+    <div class="skin-head">
+      <p class="panel-title">今日膚質報告</p>
+      <button id="skin-close" class="skin-close" type="button" aria-label="關閉膚質報告">✕</button>
+    </div>
+    <p class="skin-sub">SCAN COMPLETE · AI 分析完成</p>
+    <div class="skin-scores">
+      <div class="score-row" id="score-row-eye">
+        <div class="score-head">
+          <span>黑眼圈指數</span>
+          <span class="score-value" id="score-eye-value">--%</span>
+        </div>
+        <div class="score-bar"><div class="score-fill" id="score-eye-bar"></div></div>
+      </div>
+      <div class="score-row" id="score-row-hydration">
+        <div class="score-head">
+          <span>肌膚保水度</span>
+          <span class="score-value" id="score-hydration-value">--%</span>
+        </div>
+        <div class="score-bar"><div class="score-fill" id="score-hydration-bar"></div></div>
+      </div>
+      <div class="score-row" id="score-row-redness">
+        <div class="score-head">
+          <span>氣色紅潤度</span>
+          <span class="score-value" id="score-redness-value">--%</span>
+        </div>
+        <div class="score-bar"><div class="score-fill" id="score-redness-bar"></div></div>
+      </div>
+    </div>
+    <p id="skin-quip" class="skin-quip"></p>
+  </section>
+
+  <!-- 鏡頭狀態 -->
+  <div id="status" class="status-pill" data-state="connecting">
+    <span class="led" aria-hidden="true"></span>
+    <span id="status-text">正在連接鏡頭</span>
+  </div>
+
+  <!-- 語音辨識結果提示 -->
+  <div id="voice-toast" class="voice-toast" role="status" aria-live="polite">
+    <span class="voice-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span id="voice-heard" class="voice-heard">正在聆聽…</span>
+  </div>
+
+  <!-- AR 追蹤狀態 -->
+  <div id="ar-status" class="ar-status">AR 待機</div>
+
+  <!-- AR 試穿控制列 -->
+  <div id="ar-bar" class="ar-bar" role="toolbar" aria-label="AR 試穿控制">
+    <button id="voice-btn" class="ar-btn ar-btn--voice" type="button" aria-pressed="false" title="點一下切換收音，長按說話">🎙️ 語音聲控</button>
+    <button class="ar-btn" type="button" data-accessory="hat" aria-pressed="false">🎩 帽子</button>
+    <button class="ar-btn" type="button" data-accessory="glasses" aria-pressed="false">🕶️ 墨鏡</button>
+    <button class="ar-btn" type="button" data-accessory="scarf" aria-pressed="false">🧣 圍巾</button>
+    <button id="ar-clear" class="ar-btn" type="button" aria-label="清除配件">❌ 清除</button>
+    <button id="scan-btn" class="ar-btn ar-btn--scan" type="button">🔍 膚質氣色掃描</button>
+    <button id="fortune-toggle" class="ar-btn fortune-toggle" type="button">🔮 運勢</button>
+  </div>
+
+  <!-- e-family IoT 智慧家庭控制中心 -->
+  <button id="iot-toggle" class="iot-toggle" type="button" aria-label="開啟智慧家庭控制中心" aria-expanded="false">🏠</button>
+
+  <aside id="iot-panel" class="iot-panel" aria-label="e-family IoT 智慧家庭控制中心">
+    <div class="iot-head">
+      <div>
+        <p class="panel-title">e-family · IoT Center</p>
+        <p class="iot-sub">智慧家庭控制中心</p>
+      </div>
+      <button id="iot-close" class="icon-btn" type="button" aria-label="關閉智慧家庭控制中心">✕</button>
+    </div>
+
+    <div class="iot-list">
+      <div class="iot-item" id="iot-light-item">
+        <div class="iot-info">
+          <span class="iot-emoji" aria-hidden="true">💡</span>
+          <div>
+            <p class="iot-name">房間主燈 / 補光燈</p>
+            <p class="iot-state" id="iot-light-state">OFF · 已關閉</p>
+          </div>
+        </div>
+        <button id="iot-light" class="iot-switch" type="button" role="switch" aria-checked="false" aria-label="房間主燈">
+          <span class="knob" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div class="iot-item" id="iot-ac-item">
+        <div class="iot-info">
+          <span class="iot-emoji" aria-hidden="true">❄️</span>
+          <div>
+            <p class="iot-name">冷氣空調</p>
+            <p class="iot-state" id="iot-ac-state">OFF · 已關閉</p>
+          </div>
+        </div>
+        <button id="iot-ac" class="iot-switch" type="button" role="switch" aria-checked="false" aria-label="冷氣空調">
+          <span class="knob" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div class="iot-temp">
+        <button id="iot-ac-down" class="temp-btn" type="button" aria-label="調降冷氣溫度" disabled>−</button>
+        <span id="iot-ac-temp" class="temp-value">24°C</span>
+        <button id="iot-ac-up" class="temp-btn" type="button" aria-label="調升冷氣溫度" disabled>＋</button>
+      </div>
+
+      <div class="iot-item" id="iot-robot-item">
+        <div class="iot-info">
+          <span class="iot-emoji" aria-hidden="true">🧹</span>
+          <div>
+            <p class="iot-name">掃地機器人</p>
+            <p class="iot-state" id="iot-robot-state">待機中 · 已回充</p>
+          </div>
+        </div>
+        <button id="iot-robot" class="iot-switch" type="button" role="switch" aria-checked="false" aria-label="掃地機器人">
+          <span class="knob" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 底部新聞跑馬燈 -->
+  <footer class="news-bar" aria-label="即時新聞跑馬燈">
+    <button id="news-speak" class="news-speak" type="button">📰 語音報新聞</button>
+    <div class="ticker-window">
+      <div id="ticker-track" class="ticker-track" aria-live="off"></div>
+    </div>
+  </footer>
+
+  <!-- 無法開啟鏡頭時顯示 -->
+  <div id="error-panel" class="error-panel" hidden>
+    <p class="error-title">無法存取視訊鏡頭</p>
+    <p id="error-detail" class="error-detail"></p>
+    <button id="retry" class="retry-btn" type="button">重新嘗試</button>
+  </div>
+
+  <!-- 啟動畫面（語音與鏡頭需要使用者互動） -->
+  <div id="start-screen" class="start-screen">
+    <div class="start-inner">
+      <p class="start-eyebrow">Magic Mirror · 智慧魔鏡</p>
+      <h1 class="start-title">毒舌早安穿搭管家</h1>
+      <p class="start-desc">先照照鏡子，再讓我把你今天穿得多糟說清楚。<br>啟動需要視訊鏡頭與語音權限。</p>
+      <button id="start-btn" class="start-btn" type="button">點擊啟動魔鏡</button>
+      <p class="start-note">啟動後將開啟視訊鏡頭、AR 配件、天氣資訊、語音播報與聲控</p>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const video       = document.getElementById("camera");
+      const dateEl      = document.getElementById("date");
+      const mainEl      = document.getElementById("time-main");
+      const secEl       = document.getElementById("time-sec");
+      const statusEl    = document.getElementById("status");
+      const statusText  = document.getElementById("status-text");
+      const errorPanel  = document.getElementById("error-panel");
+      const errorDetail = document.getElementById("error-detail");
+      const retryBtn    = document.getElementById("retry");
+      const weatherPanel = document.getElementById("weather");
+      const weatherTemp  = document.getElementById("weather-temp");
+      const weatherCondText = document.getElementById("weather-cond-text");
+      const weatherMeta  = document.getElementById("weather-meta");
+      const startScreen  = document.getElementById("start-screen");
+      const startBtn     = document.getElementById("start-btn");
+      const adviceStage  = document.getElementById("advice");
+      const adviceTyped  = document.getElementById("advice-typed");
+      const adviceItems  = document.getElementById("advice-items");
+      const adviceReplay = document.getElementById("advice-replay");
+      const airQualityEl = document.getElementById("air-quality");
+      const pm25Value    = document.getElementById("pm25-value");
+      const uvValue      = document.getElementById("uv-value");
+      const uvTag        = document.getElementById("uv-tag");
+      const calendarPanel  = document.getElementById("calendar-panel");
+      const calendarToggle = document.getElementById("calendar-toggle");
+      const calendarDate   = document.getElementById("calendar-date");
+      const todoList       = document.getElementById("todo-list");
+      const todoForm       = document.getElementById("todo-form");
+      const todoInput      = document.getElementById("todo-input");
+      const skinPanel      = document.getElementById("skin-panel");
+      const skinClose      = document.getElementById("skin-close");
+      const skinQuip       = document.getElementById("skin-quip");
+      const arCanvas       = document.getElementById("ar-canvas");
+      const arStatus       = document.getElementById("ar-status");
+      const scanBtn        = document.getElementById("scan-btn");
+      const arClear        = document.getElementById("ar-clear");
+      const arButtons      = Array.from(document.querySelectorAll(".ar-btn[data-accessory]"));
+      const tickerTrack    = document.getElementById("ticker-track");
+      const newsSpeakBtn   = document.getElementById("news-speak");
+      const arCtx          = arCanvas.getContext("2d");
+
+      const sideStack      = document.getElementById("side-stack");
+      const stackClose     = document.getElementById("stack-close");
+      const fortuneCard    = document.getElementById("fortune-card");
+      const fortuneStars   = document.getElementById("fortune-stars");
+      const fortuneQuip    = document.getElementById("fortune-quip");
+      const fortuneColor   = document.getElementById("fortune-color");
+      const fortuneSwatch  = document.getElementById("fortune-swatch");
+      const fortuneItem    = document.getElementById("fortune-item");
+      const fortuneSpeak   = document.getElementById("fortune-speak");
+      const fortuneToggle  = document.getElementById("fortune-toggle");
+      const sportsList     = document.getElementById("sports-list");
+      const sportsSource   = document.getElementById("sports-source");
+      const voiceBtn       = document.getElementById("voice-btn");
+      const voiceToast     = document.getElementById("voice-toast");
+      const voiceHeard     = document.getElementById("voice-heard");
+      const iotToggle      = document.getElementById("iot-toggle");
+      const iotPanel       = document.getElementById("iot-panel");
+      const iotClose       = document.getElementById("iot-close");
+      const iotLightBtn    = document.getElementById("iot-light");
+      const iotLightItem   = document.getElementById("iot-light-item");
+      const iotLightState  = document.getElementById("iot-light-state");
+      const iotAcBtn       = document.getElementById("iot-ac");
+      const iotAcItem      = document.getElementById("iot-ac-item");
+      const iotAcState     = document.getElementById("iot-ac-state");
+      const iotAcTempEl    = document.getElementById("iot-ac-temp");
+      const iotAcDown      = document.getElementById("iot-ac-down");
+      const iotAcUp        = document.getElementById("iot-ac-up");
+      const iotRobotBtn    = document.getElementById("iot-robot");
+      const iotRobotItem   = document.getElementById("iot-robot-item");
+      const iotRobotState  = document.getElementById("iot-robot-state");
+
+      /* ===================== 日期與時間 ===================== */
+      const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+      const pad = (n) => String(n).padStart(2, "0");
+
+      function renderClock() {
+        const now = new Date();
+
+        dateEl.textContent =
+          `${now.getFullYear()} 年 ${pad(now.getMonth() + 1)} 月 ${pad(now.getDate())} 日 · ${WEEKDAYS[now.getDay()]}`;
+
+        mainEl.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        secEl.textContent  = pad(now.getSeconds());
+
+        // 對齊到整秒邊界，避免長時間累積誤差
+        const delay = 1000 - (Date.now() % 1000);
+        window.setTimeout(renderClock, delay);
+      }
+
+      renderClock();
+
+      /* ===================== 天氣（Open-Meteo，免 API Key） ===================== */
+      const WEATHER = {
+        latitude: 24.44,
+        longitude: 118.32,
+        timezone: "Asia/Taipei"
+      };
+      const WEATHER_ENDPOINT = "https://api.open-meteo.com/v1/forecast";
+      const WEATHER_REFRESH_MS = 10 * 60 * 1000;   // 每 10 分鐘更新一次
+
+      // WMO 天氣代碼對照表
+      const WMO_TEXT = {
+        0:  "晴朗",
+        1:  "大致晴朗",
+        2:  "局部多雲",
+        3:  "陰天",
+        45: "有霧",
+        48: "霧凇",
+        51: "毛毛雨",
+        53: "毛毛雨",
+        55: "濃毛毛雨",
+        56: "凍毛毛雨",
+        57: "凍毛毛雨",
+        61: "小雨",
+        63: "中雨",
+        65: "大雨",
+        66: "凍雨",
+        67: "凍雨",
+        71: "小雪",
+        73: "中雪",
+        75: "大雪",
+        77: "雪粒",
+        80: "陣雨",
+        81: "陣雨",
+        82: "強陣雨",
+        85: "陣雪",
+        86: "強陣雪",
+        95: "雷雨",
+        96: "雷雨伴隨冰雹",
+        99: "雷雨伴隨冰雹"
+      };
+
+      function describeWeather(code, isDay) {
+        if (code === 0) return isDay ? "晴朗" : "晴朗夜色";
+        if (code === 1) return isDay ? "大致晴朗" : "大致晴朗的夜";
+        return WMO_TEXT[code] || "天氣未知";
+      }
+
+      let weatherPromise = null;
+      let currentWeather = null;
+      let lastWeatherAt = 0;
+
+      function setWeatherState(state) {
+        weatherPanel.dataset.state = state;
+      }
+
+      function renderWeather(data) {
+        const current = data && data.current;
+        if (!current || typeof current.temperature_2m !== "number") {
+          throw new Error("Invalid weather payload");
+        }
+
+        const rainList = data.daily && Array.isArray(data.daily.precipitation_probability_max)
+          ? data.daily.precipitation_probability_max
+          : null;
+        const rainProbability = rainList && typeof rainList[0] === "number" ? rainList[0] : null;
+
+        currentWeather = {
+          temperature: current.temperature_2m,
+          apparent: current.apparent_temperature,
+          humidity: current.relative_humidity_2m,
+          code: Number(current.weather_code),
+          isDay: current.is_day === 1,
+          rainProbability
+        };
+
+        weatherTemp.textContent = String(Math.round(current.temperature_2m));
+        weatherCondText.textContent = describeWeather(current.weather_code, current.is_day === 1);
+
+        const details = [];
+        if (typeof current.apparent_temperature === "number") {
+          details.push(`體感 ${Math.round(current.apparent_temperature)}°`);
+        }
+        if (typeof current.relative_humidity_2m === "number") {
+          details.push(`濕度 ${Math.round(current.relative_humidity_2m)}%`);
+        }
+        weatherMeta.textContent = details.join(" · ");
+        weatherMeta.hidden = details.length === 0;
+
+        setWeatherState("ready");
+      }
+
+      function loadWeather(options = {}) {
+        if (weatherPromise) return weatherPromise;
+
+        weatherPromise = fetchWeather(options).finally(() => {
+          weatherPromise = null;
+        });
+
+        return weatherPromise;
+      }
+
+      async function fetchWeather({ silent = false } = {}) {
+        if (!silent) {
+          setWeatherState("loading");
+          weatherTemp.textContent = "--";
+          weatherCondText.textContent = "正在取得天氣";
+          weatherMeta.hidden = true;
+        }
+
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 10000);
+
+        try {
+          const params = new URLSearchParams({
+            latitude: WEATHER.latitude,
+            longitude: WEATHER.longitude,
+            current: "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code",
+            daily: "precipitation_probability_max",
+            forecast_days: "1",
+            timezone: WEATHER.timezone
+          });
+
+          const response = await fetch(`${WEATHER_ENDPOINT}?${params}`, {
+            signal: controller.signal,
+            cache: "no-store"
+          });
+
+          if (!response.ok) {
+            throw new Error(`Weather HTTP ${response.status}`);
+          }
+
+          renderWeather(await response.json());
+          lastWeatherAt = Date.now();
+          return currentWeather;
+        } catch (err) {
+          console.error("[Magic Mirror] 天氣取得失敗：", err);
+
+          // 已有資料時保留舊資料，避免畫面閃爍
+          if (!lastWeatherAt) {
+            weatherTemp.textContent = "--";
+            weatherCondText.textContent = "天氣資料暫時無法取得";
+            weatherMeta.textContent = "點擊此處重新整理";
+            weatherMeta.hidden = false;
+            setWeatherState("error");
+          }
+
+          return null;
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
+      }
+
+      // 錯誤時點擊天氣面板可重試
+      weatherPanel.addEventListener("click", () => {
+        if (weatherPanel.dataset.state === "error") loadWeather();
+      });
+
+      // 定期更新；回到頁面時若資料過舊也重新抓取
+      window.setInterval(() => loadWeather({ silent: true }), WEATHER_REFRESH_MS);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" &&
+            Date.now() - lastWeatherAt > WEATHER_REFRESH_MS) {
+          loadWeather({ silent: true });
+        }
+      });
+
+      loadWeather();
+
+      /* ===================== 空氣品質與紫外線（Open-Meteo Air Quality） ===================== */
+      const AIR_ENDPOINT = "https://air-quality-api.open-meteo.com/v1/air-quality";
+      let airPromise = null;
+      let currentAir = null;
+
+      function uvLabel(uv) {
+        if (uv < 3) return "低";
+        if (uv < 6) return "中";
+        if (uv < 8) return "高";
+        if (uv < 11) return "很高";
+        return "極高";
+      }
+
+      function renderAir(air) {
+        const pm = typeof air.pm25 === "number" ? air.pm25 : null;
+        const uv = typeof air.uvIndex === "number" ? air.uvIndex : null;
+
+        if (pm !== null) {
+          pm25Value.textContent = String(Math.round(pm));
+          if (pm <= 15) {
+            airQualityEl.dataset.pmState = "good";
+            airQualityEl.setAttribute("aria-label", `PM2.5 ${Math.round(pm)} 微克，空氣良好；紫外線指數 ${uv !== null ? uv.toFixed(1) : "未知"}`);
+          } else if (pm <= 35) {
+            airQualityEl.dataset.pmState = "moderate";
+            airQualityEl.setAttribute("aria-label", `PM2.5 ${Math.round(pm)} 微克，空氣普通；紫外線指數 ${uv !== null ? uv.toFixed(1) : "未知"}`);
+          } else {
+            airQualityEl.dataset.pmState = "bad";
+            airQualityEl.setAttribute("aria-label", `PM2.5 ${Math.round(pm)} 微克，空氣不良；紫外線指數 ${uv !== null ? uv.toFixed(1) : "未知"}`);
+          }
+        } else {
+          pm25Value.textContent = "N/A";
+          delete airQualityEl.dataset.pmState;
+        }
+
+        if (uv !== null) {
+          uvValue.textContent = uv.toFixed(1);
+          uvTag.textContent = uvLabel(uv);
+        } else {
+          uvValue.textContent = "N/A";
+          uvTag.textContent = "—";
+        }
+      }
+
+      function loadAirQuality() {
+        if (airPromise) return airPromise;
+
+        airPromise = fetchAirQuality().finally(() => {
+          airPromise = null;
+        });
+
+        return airPromise;
+      }
+
+      async function fetchAirQuality() {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+
+        try {
+          const params = new URLSearchParams({
+            latitude: WEATHER.latitude,
+            longitude: WEATHER.longitude,
+            current: "pm2_5,uv_index",
+            timezone: WEATHER.timezone
+          });
+
+          const response = await fetch(`${AIR_ENDPOINT}?${params}`, {
+            signal: controller.signal,
+            cache: "no-store"
+          });
+
+          if (!response.ok) {
+            throw new Error(`Air quality HTTP ${response.status}`);
+          }
+
+          const data = await response.json();
+          const current = data && data.current;
+          if (!current) throw new Error("Invalid air quality payload");
+
+          currentAir = {
+            pm25: typeof current.pm2_5 === "number" ? current.pm2_5 : null,
+            uvIndex: typeof current.uv_index === "number" ? current.uv_index : null
+          };
+
+          renderAir(currentAir);
+          return currentAir;
+        } catch (err) {
+          console.error("[Magic Mirror] 空氣品質取得失敗：", err);
+
+          if (!currentAir) {
+            airQualityEl.dataset.pmState = "";
+            pm25Value.textContent = "N/A";
+            uvValue.textContent = "N/A";
+            uvTag.textContent = "—";
+          }
+
+          return null;
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
+      }
+
+      loadAirQuality();
+
+      /* ===================== 視訊鏡頭 ===================== */
+      let stream = null;
+
+      function setStatus(state, text) {
+        statusEl.dataset.state = state;
+        statusText.textContent = text;
+      }
+
+      function showError(message) {
+        errorDetail.textContent = message;
+        errorPanel.hidden = false;
+        setStatus("error", "鏡頭未連接");
+      }
+
+      function hideError() {
+        errorPanel.hidden = true;
+      }
+
+      function describeError(err) {
+        switch (err && err.name) {
+          case "NotAllowedError":
+          case "SecurityError":
+            return "瀏覽器已封鎖鏡頭權限。請點擊網址列旁的鏡頭圖示，將此網站設為「允許」，再按下方按鈕重新嘗試。";
+          case "NotFoundError":
+          case "OverconstrainedError":
+            return "找不到可用的視訊鏡頭，請確認裝置已連接攝影機後再試一次。";
+          case "NotReadableError":
+            return "鏡頭目前被其他程式占用中。請關閉其他使用鏡頭的應用程式後再試一次。";
+          default:
+            return "鏡頭啟動失敗，請確認瀏覽器支援 Webcam，並允許此頁面使用攝影機權限。";
+        }
+      }
+
+      async function startCamera() {
+        hideError();
+        setStatus("connecting", "正在連接鏡頭");
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showError("此瀏覽器不支援視訊鏡頭存取，請改用最新版的 Chrome、Edge、Firefox 或 Safari。");
+          return;
+        }
+
+        try {
+          // 釋放先前的鏡頭，避免重複開啟
+          if (stream) {
+            stream.getTracks().forEach((track) => track.stop());
+            stream = null;
+          }
+
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              facingMode: "user",
+              width:  { ideal: 1280 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 30 }
+            }
+          });
+
+          video.srcObject = stream;
+          await video.play();
+
+          setStatus("live", "鏡頭已連接 · Live");
+        } catch (err) {
+          console.error("[Magic Mirror] 無法啟動鏡頭：", err);
+          showError(describeError(err));
+        }
+      }
+
+      /* ===================== 毒舌管家：穿搭建議 ===================== */
+      const RAIN_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);
+
+      const FALLBACK_ADVICE = {
+        text: "連天氣都查不到，你是打算靠第六感穿搭嗎？先穿件薄外套、帶把傘，至少不會太狼狽。",
+        items: [
+          { emoji: "🧥", label: "薄外套" },
+          { emoji: "🌂", label: "雨傘" }
+        ]
+      };
+
+      function outfitItem(emoji, label) {
+        return { emoji, label };
+      }
+
+      function getOutfitAdvice(weather, air) {
+        const advice = buildOutfitAdvice(weather);
+        const labels = advice.items.map((item) => item.label);
+
+        if (air && typeof air.uvIndex === "number" && air.uvIndex >= 6 && !labels.includes("太陽眼鏡")) {
+          advice.items.push(outfitItem("🕶️", "太陽眼鏡"));
+        }
+
+        if (air && typeof air.pm25 === "number" && air.pm25 > 35) {
+          advice.items.push(outfitItem("😷", "戴口罩"));
+        }
+
+        return advice;
+      }
+
+      function buildOutfitAdvice(weather) {
+        const temp = Math.round(weather.temperature);
+        const feels = Math.round(
+          typeof weather.apparent === "number" ? weather.apparent : weather.temperature
+        );
+        const chance = typeof weather.rainProbability === "number"
+          ? Math.round(weather.rainProbability)
+          : null;
+        const isRaining = RAIN_CODES.has(weather.code) || (chance !== null && chance >= 50);
+
+        // 1. 下雨情境
+        if (isRaining) {
+          const chanceText = chance !== null && chance >= 30
+            ? `降雨機率 ${chance}%`
+            : "外頭正在下雨";
+          const cold = temp < 20;
+
+          if (cold) {
+            return {
+              text: `${chanceText}，又濕又冷，你是想在金門演受難記嗎？傘帶好，防風外套也給我穿上！`,
+              items: [outfitItem("🌂", "雨傘"), outfitItem("🧥", "防風外套")]
+            };
+          }
+
+          return {
+            text: `${chanceText}，不帶傘就準備變落湯雞吧。別鐵齒，摺疊傘塞進包包。`,
+            items: [outfitItem("🌂", "雨傘"), outfitItem("👟", "防水鞋")]
+          };
+        }
+
+        // 2. 寒冷情境
+        if (temp < 18) {
+          return {
+            text: `今天才 ${temp} 度，你想冷死在金門嗎？給我穿上防風外套，圍巾也別裝帥不帶！`,
+            items: [outfitItem("🧥", "防風外套"), outfitItem("🧣", "圍巾")]
+          };
+        }
+
+        // 3. 炎熱情境
+        if (temp >= 30) {
+          return {
+            text: `體感 ${feels} 度，你還想穿長褲？短袖加防曬，不然就準備原地融化吧。`,
+            items: [
+              outfitItem("👕", "短袖"),
+              outfitItem("🕶️", "太陽眼鏡"),
+              outfitItem("🧴", "防曬乳")
+            ]
+          };
+        }
+
+        // 4. 微涼情境
+        if (temp < 24) {
+          return {
+            text: `${temp} 度，風有點涼，別只穿一件耍帥。薄外套帶著，感冒了可沒人伺候你。`,
+            items: [outfitItem("🧥", "薄外套"), outfitItem("👖", "長褲")]
+          };
+        }
+
+        // 5. 舒適情境
+        return {
+          text: `${temp} 度，天氣還行，但你的穿搭品味我就不保證了。T 恤出門，記得帶點自信。`,
+          items: [
+            outfitItem("👕", "短袖"),
+            outfitItem("👟", "休閒鞋"),
+            outfitItem("🕶️", "太陽眼鏡")
+          ]
+        };
+      }
+
+      /* ===================== 語音播報（Web Speech API） ===================== */
+      const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
+      let zhVoice = null;
+      let speechPrimed = false;
+
+      function refreshVoices() {
+        if (!synth) return;
+        const voices = synth.getVoices();
+        zhVoice =
+          voices.find((voice) => /^zh[-_]TW/i.test(voice.lang)) ||
+          voices.find((voice) => /^zh[-_]Hant/i.test(voice.lang)) ||
+          voices.find((voice) => /^zh/i.test(voice.lang)) ||
+          null;
+      }
+
+      if (synth) {
+        refreshVoices();
+        if (typeof synth.addEventListener === "function") {
+          synth.addEventListener("voiceschanged", refreshVoices);
+        } else {
+          synth.onvoiceschanged = refreshVoices;
+        }
+      }
+
+      // 在使用者點擊時先播一句無聲語句，解鎖部分瀏覽器的語音限制
+      function primeSpeech() {
+        if (!synth || speechPrimed) return;
+        try {
+          const warmup = new SpeechSynthesisUtterance("。");
+          warmup.lang = "zh-TW";
+          warmup.volume = 0;
+          synth.speak(warmup);
+          speechPrimed = true;
+        } catch (err) {
+          console.warn("[Magic Mirror] 語音初始化失敗：", err);
+        }
+      }
+
+      // 任何新的語音播報前都先清空佇列，避免多段語音重疊排隊
+      function stopSpeaking() {
+        if (synth) synth.cancel();
+      }
+
+      function speakText(text) {
+        if (!synth) return;
+
+        if (speechPrimed) {
+          speechPrimed = false;   // 讓無聲的暖機語句自然結束，再接續正式播報
+        } else {
+          synth.cancel();         // 先中斷目前與排隊中的語音
+        }
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = "zh-TW";
+        if (zhVoice) utterance.voice = zhVoice;
+        utterance.rate = 1;
+        utterance.pitch = 0.92;
+        utterance.volume = 1;
+        synth.speak(utterance);
+      }
+
+      /* ===================== 打字機 & 啟動流程 ===================== */
+      const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+      const TYPE_DELAY = 55;
+      const PUNCTUATION_PAUSE = {
+        "，": 150, "、": 120, "。": 280, "！": 280, "？": 280, "：": 160
+      };
+
+      let adviceToken = 0;
+      let currentAdvice = null;
+      let appStarted = false;
+
+      async function typeAdvice(text, token) {
+        adviceTyped.textContent = "";
+
+        for (const char of text) {
+          if (token !== adviceToken) return false;
+          adviceTyped.textContent += char;
+          await sleep(PUNCTUATION_PAUSE[char] || TYPE_DELAY);
+        }
+
+        return token === adviceToken;
+      }
+
+      function renderAdviceItems(items) {
+        const chips = items.map(({ emoji, label }) => {
+          const chip = document.createElement("span");
+          chip.className = "advice-item";
+
+          const icon = document.createElement("span");
+          icon.className = "emoji";
+          icon.textContent = emoji;
+          icon.setAttribute("aria-hidden", "true");
+
+          const name = document.createElement("span");
+          name.textContent = label;
+
+          chip.append(icon, name);
+          return chip;
+        });
+
+        adviceItems.replaceChildren(...chips);
+      }
+
+      async function runAdvice() {
+        if (!appStarted) return;
+
+        const token = ++adviceToken;
+        adviceStage.hidden = false;
+        adviceStage.classList.remove("is-done");
+        adviceItems.hidden = true;
+        adviceItems.replaceChildren();
+        adviceReplay.hidden = true;
+        adviceTyped.textContent = "正在感應天氣與你的穿搭品味…";
+
+        let weather = currentWeather;
+        let air = currentAir;
+        if (!weather || !air) {
+          const [fetchedWeather, fetchedAir] = await Promise.all([
+            weather ? Promise.resolve(weather) : loadWeather(),
+            air ? Promise.resolve(air) : loadAirQuality()
+          ]);
+          if (token !== adviceToken) return;
+          weather = fetchedWeather || currentWeather;
+          air = fetchedAir || currentAir;
+        }
+
+        const advice = weather ? getOutfitAdvice(weather, air) : FALLBACK_ADVICE;
+        currentAdvice = advice;
+
+        if (!arUserTouched) applyAutoAccessories(advice, air);
+
+        adviceTyped.textContent = "";
+        speakText(advice.text);
+
+        const completed = await typeAdvice(advice.text, token);
+        if (!completed) return;
+
+        renderAdviceItems(advice.items);
+        adviceItems.hidden = false;
+        adviceStage.classList.add("is-done");
+        adviceReplay.hidden = false;
+      }
+
+      function hideStartScreen() {
+        startScreen.classList.add("is-hidden");
+        window.setTimeout(() => {
+          startScreen.hidden = true;
+        }, 700);
+      }
+
+      async function startMirror() {
+        if (appStarted) return;
+        appStarted = true;
+
+        primeSpeech();      // 必須在使用者點擊的手勢中執行
+        hideStartScreen();
+        startCamera();
+        initFaceTracking();
+        await runAdvice();
+      }
+
+      startBtn.addEventListener("click", startMirror);
+
+      adviceReplay.addEventListener("click", () => {
+        if (currentAdvice) speakText(currentAdvice.text);
+      });
+
+      /* ===================== AR 配件狀態 ===================== */
+      let activeAccessories = new Set();
+      let arUserTouched = false;
+      let lastFaceState = null;
+      let faceLandmarks = null;
+      let scanActive = false;
+      let scanStartedAt = 0;
+
+      function updateArButtons() {
+        arButtons.forEach((btn) => {
+          const active = activeAccessories.has(btn.dataset.accessory);
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+      }
+
+      function applyAutoAccessories(advice, air) {
+        const labels = advice.items.map((item) => item.label);
+        const auto = new Set();
+        const temp = currentWeather ? currentWeather.temperature : null;
+
+        if (labels.includes("圍巾") || (typeof temp === "number" && temp < 18)) {
+          auto.add("scarf");
+        }
+        if (labels.includes("太陽眼鏡") ||
+            (air && typeof air.uvIndex === "number" && air.uvIndex >= 6)) {
+          auto.add("glasses");
+        }
+
+        activeAccessories = auto;
+        updateArButtons();
+      }
+
+      // 切換單一配件（回傳切換後的狀態），供滑鼠與語音指令共用
+      function toggleAccessory(key) {
+        arUserTouched = true;
+        const on = !activeAccessories.has(key);
+        if (on) {
+          activeAccessories.add(key);
+        } else {
+          activeAccessories.delete(key);
+        }
+        updateArButtons();
+        return on;
+      }
+
+      function clearAccessories() {
+        arUserTouched = true;
+        activeAccessories.clear();
+        updateArButtons();
+      }
+
+      arButtons.forEach((btn) => {
+        btn.addEventListener("click", () => toggleAccessory(btn.dataset.accessory));
+      });
+
+      arClear.addEventListener("click", clearAccessories);
+
+      /* ===================== AR 畫布繪製 ===================== */
+      let viewportW = window.innerWidth;
+      let viewportH = window.innerHeight;
+
+      function resizeArCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewportW = window.innerWidth;
+        viewportH = window.innerHeight;
+        arCanvas.width = Math.round(viewportW * dpr);
+        arCanvas.height = Math.round(viewportH * dpr);
+        arCanvas.style.width = `${viewportW}px`;
+        arCanvas.style.height = `${viewportH}px`;
+        arCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener("resize", resizeArCanvas);
+      resizeArCanvas();
+
+      function getVideoRect() {
+        const vw = video.videoWidth || 1280;
+        const vh = video.videoHeight || 720;
+        const scale = Math.max(viewportW / vw, viewportH / vh);
+        const width = vw * scale;
+        const height = vh * scale;
+        return {
+          x: (viewportW - width) / 2,
+          y: (viewportH - height) / 2,
+          width,
+          height
+        };
+      }
+
+      function toScreen(landmark, rect) {
+        // 視訊畫面以 scaleX(-1) 鏡像顯示，這裡同步翻轉 X 座標
+        return {
+          x: rect.x + (1 - landmark.x) * rect.width,
+          y: rect.y + landmark.y * rect.height
+        };
+      }
+
+      function averagePoints(points) {
+        const total = points.reduce((acc, p) => {
+          acc.x += p.x;
+          acc.y += p.y;
+          return acc;
+        }, { x: 0, y: 0 });
+        return { x: total.x / points.length, y: total.y / points.length };
+      }
+
+      function getFaceGeometry(landmarks, rect) {
+        const p = (index) => toScreen(landmarks[index], rect);
+
+        const forehead = p(10);
+        const chin = p(152);
+        const leftOuter = p(33);
+        const rightOuter = p(263);
+        const leftCheek = p(234);
+        const rightCheek = p(454);
+
+        const eyeL = averagePoints([p(33), p(133), p(159), p(145)]);
+        const eyeR = averagePoints([p(362), p(263), p(386), p(374)]);
+        const eyeMid = { x: (eyeL.x + eyeR.x) / 2, y: (eyeL.y + eyeR.y) / 2 };
+
+        const angle = Math.atan2(rightOuter.y - leftOuter.y, rightOuter.x - leftOuter.x);
+        const eyeDist = Math.hypot(eyeL.x - eyeR.x, eyeL.y - eyeR.y);
+        const faceH = Math.hypot(forehead.x - chin.x, forehead.y - chin.y);
+        const faceW = Math.hypot(leftCheek.x - rightCheek.x, leftCheek.y - rightCheek.y);
+
+        const xs = [forehead, chin, leftCheek, rightCheek].map((point) => point.x);
+        const ys = [forehead, chin, leftCheek, rightCheek].map((point) => point.y);
+        const pad = faceW * 0.16;
+
+        return {
+          forehead,
+          chin,
+          eyeL,
+          eyeR,
+          eyeMid,
+          angle,
+          eyeDist,
+          faceH,
+          faceW,
+          bbox: {
+            x: Math.min(...xs) - pad,
+            y: Math.min(...ys) - pad,
+            w: Math.max(...xs) - Math.min(...xs) + pad * 2,
+            h: Math.max(...ys) - Math.min(...ys) + pad * 2
+          }
+        };
+      }
+
+      function drawEmoji(emoji, x, y, size, rotation) {
+        arCtx.save();
+        arCtx.translate(x, y);
+        arCtx.rotate(rotation);
+        arCtx.font = `${size}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+        arCtx.textAlign = "center";
+        arCtx.textBaseline = "middle";
+        arCtx.fillText(emoji, 0, 0);
+        arCtx.restore();
+      }
+
+      function drawAccessories(geo) {
+        if (activeAccessories.size === 0) return;
+
+        const up = { x: Math.sin(geo.angle), y: -Math.cos(geo.angle) };
+        const down = { x: -up.x, y: -up.y };
+
+        arCtx.save();
+        arCtx.shadowColor = "rgba(143, 227, 255, 0.45)";
+        arCtx.shadowBlur = 16;
+
+        if (activeAccessories.has("scarf")) {
+          const size = geo.faceW * 0.92;
+          drawEmoji(
+            "🧣",
+            geo.chin.x + down.x * geo.faceH * 0.1,
+            geo.chin.y + down.y * geo.faceH * 0.1,
+            size,
+            geo.angle * 0.6
+          );
+        }
+
+        if (activeAccessories.has("hat")) {
+          const size = geo.faceW * 1.02;
+          drawEmoji(
+            "🎩",
+            geo.forehead.x + up.x * geo.faceH * 0.2,
+            geo.forehead.y + up.y * geo.faceH * 0.2,
+            size,
+            geo.angle
+          );
+        }
+
+        if (activeAccessories.has("glasses")) {
+          const size = geo.eyeDist * 2.15;
+          drawEmoji("🕶️", geo.eyeMid.x, geo.eyeMid.y, size, geo.angle);
+        }
+
+        arCtx.restore();
+      }
+
+      function drawScanFrame(geo, now) {
+        const { bbox } = geo;
+        const elapsed = now - scanStartedAt;
+        const progress = Math.min(1, elapsed / 2200);
+        const corner = Math.min(bbox.w, bbox.h) * 0.16;
+
+        arCtx.save();
+
+        // 臉部周圍淡淡的高亮
+        arCtx.fillStyle = "rgba(56, 189, 248, 0.05)";
+        arCtx.fillRect(bbox.x, bbox.y, bbox.w, bbox.h);
+
+        // 四角掃描框
+        arCtx.strokeStyle = "rgba(143, 227, 255, 0.92)";
+        arCtx.lineWidth = 2;
+        arCtx.shadowColor = "rgba(56, 189, 248, 0.8)";
+        arCtx.shadowBlur = 16;
+        arCtx.beginPath();
+        // 左上
+        arCtx.moveTo(bbox.x, bbox.y + corner);
+        arCtx.lineTo(bbox.x, bbox.y);
+        arCtx.lineTo(bbox.x + corner, bbox.y);
+        // 右上
+        arCtx.moveTo(bbox.x + bbox.w - corner, bbox.y);
+        arCtx.lineTo(bbox.x + bbox.w, bbox.y);
+        arCtx.lineTo(bbox.x + bbox.w, bbox.y + corner);
+        // 右下
+        arCtx.moveTo(bbox.x + bbox.w, bbox.y + bbox.h - corner);
+        arCtx.lineTo(bbox.x + bbox.w, bbox.y + bbox.h);
+        arCtx.lineTo(bbox.x + bbox.w - corner, bbox.y + bbox.h);
+        // 左下
+        arCtx.moveTo(bbox.x + corner, bbox.y + bbox.h);
+        arCtx.lineTo(bbox.x, bbox.y + bbox.h);
+        arCtx.lineTo(bbox.x, bbox.y + bbox.h - corner);
+        arCtx.stroke();
+
+        // 來回掃描線
+        const phase = ((elapsed % 900) / 900);
+        const sweepY = bbox.y + bbox.h * phase;
+        const gradient = arCtx.createLinearGradient(bbox.x, sweepY, bbox.x + bbox.w, sweepY);
+        gradient.addColorStop(0, "rgba(143, 227, 255, 0)");
+        gradient.addColorStop(0.5, "rgba(143, 227, 255, 0.9)");
+        gradient.addColorStop(1, "rgba(143, 227, 255, 0)");
+        arCtx.strokeStyle = gradient;
+        arCtx.lineWidth = 1.5;
+        arCtx.beginPath();
+        arCtx.moveTo(bbox.x, sweepY);
+        arCtx.lineTo(bbox.x + bbox.w, sweepY);
+        arCtx.stroke();
+
+        // 掃描文字
+        arCtx.shadowBlur = 0;
+        arCtx.fillStyle = "rgba(143, 227, 255, 0.9)";
+        arCtx.font = "10px Orbitron, monospace";
+        arCtx.textAlign = "left";
+        arCtx.textBaseline = "bottom";
+        arCtx.fillText(`SKIN SCAN ${Math.round(progress * 100)}%`, bbox.x, bbox.y - 8);
+
+        arCtx.restore();
+      }
+
+      function arRenderLoop(timestamp) {
+        window.requestAnimationFrame(arRenderLoop);
+        arCtx.clearRect(0, 0, viewportW, viewportH);
+
+        if (!appStarted) return;
+
+        if (!faceLandmarks) {
+          if (lastFaceState !== false) {
+            lastFaceState = false;
+            if (!scanActive) arStatus.textContent = "請將臉部對準鏡頭";
+          }
+          return;
+        }
+
+        if (lastFaceState !== true) {
+          lastFaceState = true;
+          if (!scanActive) arStatus.textContent = "AR 追蹤中";
+        }
+
+        const geo = getFaceGeometry(faceLandmarks, getVideoRect());
+        drawAccessories(geo);
+
+        if (scanActive) drawScanFrame(geo, timestamp);
+      }
+
+      window.requestAnimationFrame(arRenderLoop);
+
+      /* ===================== MediaPipe Face Mesh ===================== */
+      const FACE_MESH_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/";
+      let faceMesh = null;
+      let faceMeshFailed = false;
+      let faceErrorCount = 0;
+      let lastVideoTime = -1;
+      let faceMeshScriptPromise = null;
+
+      function loadFaceMeshScript() {
+        if (typeof window.FaceMesh === "function") return Promise.resolve(true);
+        if (faceMeshScriptPromise) return faceMeshScriptPromise;
+
+        faceMeshScriptPromise = new Promise((resolve) => {
+          const script = document.createElement("script");
+          script.src = `${FACE_MESH_CDN}face_mesh.js`;
+          script.crossOrigin = "anonymous";
+          script.async = true;
+          script.onload = () => resolve(typeof window.FaceMesh === "function");
+          script.onerror = () => resolve(false);
+          document.head.append(script);
+        });
+
+        return faceMeshScriptPromise;
+      }
+
+      async function initFaceTracking() {
+        if (faceMesh || faceMeshFailed) return;
+
+        arStatus.textContent = "AR 模組啟動中";
+        const loaded = await loadFaceMeshScript();
+
+        if (!loaded) {
+          faceMeshFailed = true;
+          arStatus.textContent = "AR 模組載入失敗";
+          console.warn("[Magic Mirror] MediaPipe Face Mesh 未載入，請確認 CDN 連線。");
+          return;
+        }
+
+        if (faceMesh) return;
+
+        try {
+          faceMesh = new window.FaceMesh({
+            locateFile: (file) => `${FACE_MESH_CDN}${file}`
+          });
+
+          faceMesh.setOptions({
+            maxNumFaces: 1,
+            refineLandmarks: true,
+            minDetectionConfidence: 0.55,
+            minTrackingConfidence: 0.55
+          });
+
+          faceMesh.onResults((results) => {
+            const faces = results.multiFaceLandmarks;
+            faceLandmarks = faces && faces.length ? faces[0] : null;
+          });
+
+          arStatus.textContent = "AR 模組啟動中";
+          runFaceDetection();
+        } catch (err) {
+          faceMeshFailed = true;
+          arStatus.textContent = "AR 模組啟動失敗";
+          console.error("[Magic Mirror] Face Mesh 初始化失敗：", err);
+        }
+      }
+
+      // 背景預載 CDN，不阻塞頁面
+      loadFaceMeshScript();
+
+      async function runFaceDetection() {
+        if (!faceMesh) return;
+
+        if (appStarted && video.readyState >= 2 && video.videoWidth > 0 &&
+            video.currentTime !== lastVideoTime) {
+          lastVideoTime = video.currentTime;
+          try {
+            await faceMesh.send({ image: video });
+            faceErrorCount = 0;
+          } catch (err) {
+            faceErrorCount += 1;
+            console.error("[Magic Mirror] Face Mesh 偵測失敗：", err);
+            if (faceErrorCount >= 3) {
+              arStatus.textContent = "AR 追蹤中斷";
+            }
+          }
+        }
+
+        window.requestAnimationFrame(runFaceDetection);
+      }
+
+      /* ===================== 膚質氣色分析 ===================== */
+      const sampleCanvas = document.createElement("canvas");
+      const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
+      let skinToken = 0;
+
+      function clampScore(value) {
+        return Math.max(0, Math.min(100, Math.round(value)));
+      }
+
+      function randomJitter(amount) {
+        return (Math.random() - 0.5) * 2 * amount;
+      }
+
+      function sampleRegion(cx, cy, rw, rh, vw, vh) {
+        const width = Math.max(3, Math.round(rw));
+        const height = Math.max(3, Math.round(rh));
+        const x = Math.max(0, Math.min(vw - width, Math.round(cx - width / 2)));
+        const y = Math.max(0, Math.min(vh - height, Math.round(cy - height / 2)));
+
+        let data;
+        try {
+          data = sampleCtx.getImageData(x, y, width, height).data;
+        } catch (err) {
+          return null;
+        }
+
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        let lum = 0;
+        let lumSq = 0;
+        let count = 0;
+
+        for (let i = 0; i < data.length; i += 4) {
+          const rr = data[i];
+          const gg = data[i + 1];
+          const bb = data[i + 2];
+          const l = 0.2126 * rr + 0.7152 * gg + 0.0722 * bb;
+
+          r += rr;
+          g += gg;
+          b += bb;
+          lum += l;
+          lumSq += l * l;
+          count += 1;
+        }
+
+        if (count === 0) return null;
+
+        const avgLum = lum / count;
+        return {
+          r: r / count,
+          g: g / count,
+          b: b / count,
+          lum: avgLum,
+          contrast: Math.sqrt(Math.max(0, lumSq / count - avgLum * avgLum))
+        };
+      }
+
+      function analyzeSkin() {
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        if (!vw || !vh || !faceLandmarks) return null;
+
+        sampleCanvas.width = vw;
+        sampleCanvas.height = vh;
+
+        try {
+          sampleCtx.drawImage(video, 0, 0, vw, vh);
+        } catch (err) {
+          return null;
+        }
+
+        const p = (index) => ({
+          x: faceLandmarks[index].x * vw,
+          y: faceLandmarks[index].y * vh
+        });
+
+        const eyeL = averagePoints([p(33), p(133), p(159), p(145)]);
+        const eyeR = averagePoints([p(362), p(263), p(386), p(374)]);
+        const eyeDist = Math.hypot(eyeL.x - eyeR.x, eyeL.y - eyeR.y);
+        const faceH = Math.hypot(p(10).x - p(152).x, p(10).y - p(152).y);
+
+        const underL = sampleRegion(
+          eyeL.x,
+          eyeL.y + faceH * 0.075,
+          eyeDist * 0.52,
+          eyeDist * 0.22,
+          vw,
+          vh
+        );
+        const underR = sampleRegion(
+          eyeR.x,
+          eyeR.y + faceH * 0.075,
+          eyeDist * 0.52,
+          eyeDist * 0.22,
+          vw,
+          vh
+        );
+
+        const cheekL = sampleRegion(
+          (p(50).x + p(116).x + p(205).x) / 3,
+          (p(50).y + p(116).y + p(205).y) / 3,
+          eyeDist * 0.72,
+          eyeDist * 0.5,
+          vw,
+          vh
+        );
+        const cheekR = sampleRegion(
+          (p(280).x + p(345).x + p(425).x) / 3,
+          (p(280).y + p(345).y + p(425).y) / 3,
+          eyeDist * 0.72,
+          eyeDist * 0.5,
+          vw,
+          vh
+        );
+
+        if (!underL || !underR || !cheekL || !cheekR) return null;
+
+        const under = {
+          lum: (underL.lum + underR.lum) / 2
+        };
+        const cheek = {
+          r: (cheekL.r + cheekR.r) / 2,
+          g: (cheekL.g + cheekR.g) / 2,
+          b: (cheekL.b + cheekR.b) / 2,
+          lum: (cheekL.lum + cheekR.lum) / 2,
+          contrast: (cheekL.contrast + cheekR.contrast) / 2
+        };
+
+        // 黑眼圈：眼下亮度相對臉頰低多少
+        const darkness = Math.max(0, (cheek.lum - under.lum) / Math.max(cheek.lum, 1));
+        const eyeScore = clampScore(14 + darkness * 240 + randomJitter(4));
+
+        // 保水度：亮度、平滑度與隨機波動
+        const hydration = clampScore(
+          54 +
+          (cheek.lum - 120) * 0.35 +
+          (1 - Math.min(1, cheek.contrast / 55)) * 20 +
+          randomJitter(5)
+        );
+
+        // 紅潤度：臉頰紅色通道相對綠藍的差值
+        const flush = cheek.r - (cheek.g + cheek.b) / 2;
+        const redness = clampScore(22 + flush * 1.55 + randomJitter(4));
+
+        return { eye: eyeScore, hydration, redness };
+      }
+
+      function getSkinQuip(scores) {
+        if (scores.eye >= 65) {
+          return "看看你那精美的黑眼圈，昨晚又熬夜寫程式了對吧？遮瑕膏塗厚一點再出門！";
+        }
+        if (scores.hydration <= 45) {
+          return "皮膚乾得像是被金門東北季風颳過，保濕噴霧拿出來，別再裝沒事了。";
+        }
+        if (scores.redness >= 72) {
+          return "臉紅成這樣，是害羞還是昨晚喝太多？先降個溫再出門見人吧。";
+        }
+        return "膚質勉強過關，氣色還算能見人。至少今天不會把路人嚇跑。";
+      }
+
+      function setScoreRow(rowId, valueId, barId, score, highIsBad) {
+        const row = document.getElementById(rowId);
+        const value = document.getElementById(valueId);
+        const bar = document.getElementById(barId);
+
+        value.textContent = `${score}%`;
+        bar.style.width = "0%";
+
+        row.classList.remove("is-warn", "is-bad");
+        if (highIsBad) {
+          if (score >= 70) row.classList.add("is-bad");
+          else if (score >= 45) row.classList.add("is-warn");
+        } else {
+          if (score <= 35) row.classList.add("is-bad");
+          else if (score <= 50) row.classList.add("is-warn");
+        }
+
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            bar.style.width = `${score}%`;
+          });
+        });
+      }
+
+      async function typeSkinQuip(text) {
+        const token = ++skinToken;
+        skinQuip.textContent = "";
+
+        for (const char of text) {
+          if (token !== skinToken) return;
+          skinQuip.textContent += char;
+          await sleep(PUNCTUATION_PAUSE[char] || 42);
+        }
+      }
+
+      function showSkinReport(scores) {
+        skinPanel.hidden = false;
+        sideStack.classList.add("is-dimmed");   // 讓右側運勢卡片讓位給膚質報告
+        setScoreRow("score-row-eye", "score-eye-value", "score-eye-bar", scores.eye, true);
+        setScoreRow("score-row-hydration", "score-hydration-value", "score-hydration-bar", scores.hydration, false);
+        setScoreRow("score-row-redness", "score-redness-value", "score-redness-bar", scores.redness, true);
+
+        const quip = getSkinQuip(scores);
+        typeSkinQuip(quip);
+        speakText(quip);
+      }
+
+      // 回傳 true 表示掃描已成功啟動，供語音指令判斷是否要另外吐槽
+      function runSkinScan() {
+        if (scanActive) return true;
+
+        if (!appStarted || !faceLandmarks) {
+          arStatus.textContent = "請將臉部對準鏡頭再掃描";
+          return false;
+        }
+
+        const scores = analyzeSkin();
+        if (!scores) {
+          arStatus.textContent = "無法擷取臉部畫面";
+          return false;
+        }
+
+        scanActive = true;
+        scanStartedAt = performance.now();
+        scanBtn.disabled = true;
+        arStatus.textContent = "正在掃描膚質…";
+
+        window.setTimeout(() => {
+          scanActive = false;
+          scanBtn.disabled = false;
+          if (faceLandmarks) arStatus.textContent = "AR 追蹤中";
+          showSkinReport(scores);
+        }, 2200);
+
+        return true;
+      }
+
+      scanBtn.addEventListener("click", runSkinScan);
+
+      skinClose.addEventListener("click", () => {
+        skinPanel.hidden = true;
+        sideStack.classList.remove("is-dimmed");
+        skinToken += 1;
+      });
+
+      /* ===================== 今日行事曆 / 待辦 ===================== */
+      const TODO_STORAGE_KEY = "magicMirrorTodosV1";
+      const DEFAULT_TODOS = [
+        { time: "10:00", text: "現代程式語言作業 Demo" },
+        { time: "14:00", text: "健身房練背＋二頭" },
+        { time: "20:00", text: "專案進度整理" }
+      ];
+      const WEEK_SHORT = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
+      let todos = [];
+
+      function normalizeTodo(raw) {
+        if (!raw || typeof raw.text !== "string" || !raw.text.trim()) return null;
+        return {
+          time: typeof raw.time === "string" && raw.time.trim() ? raw.time.trim().slice(0, 5) : "待辦",
+          text: raw.text.trim().slice(0, 60)
+        };
+      }
+
+      function loadTodos() {
+        try {
+          const raw = window.localStorage.getItem(TODO_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              const cleaned = parsed.map(normalizeTodo).filter(Boolean);
+              if (cleaned.length) return cleaned;
+            }
+          }
+        } catch (err) {
+          console.warn("[Magic Mirror] 無法讀取待辦清單：", err);
+        }
+        return DEFAULT_TODOS.map((item) => ({ ...item }));
+      }
+
+      function saveTodos() {
+        try {
+          window.localStorage.setItem(TODO_STORAGE_KEY, JSON.stringify(todos));
+        } catch (err) {
+          console.warn("[Magic Mirror] 無法儲存待辦清單：", err);
+        }
+      }
+
+      function renderTodos() {
+        todoList.replaceChildren();
+
+        if (todos.length === 0) {
+          const empty = document.createElement("li");
+          empty.className = "todo-empty";
+          empty.textContent = "今天沒有行程，難得可以耍廢。";
+          todoList.append(empty);
+          return;
+        }
+
+        todos.forEach((todo) => {
+          const item = document.createElement("li");
+          item.className = "todo-item";
+
+          const time = document.createElement("span");
+          time.className = "todo-time";
+          time.textContent = todo.time || "待辦";
+
+          const text = document.createElement("span");
+          text.className = "todo-text";
+          text.textContent = todo.text;
+
+          item.append(time, text);
+          todoList.append(item);
+        });
+      }
+
+      function addTodo(rawValue) {
+        const value = rawValue.trim();
+        if (!value) return;
+
+        const match = value.match(/^(\d{1,2}[:：]\d{2})\s+(.+)$/);
+        const time = match ? match[1].replace("：", ":") : "待辦";
+        const text = match ? match[2].trim() : value;
+
+        todos.push({ time, text: text.slice(0, 60) });
+        saveTodos();
+        renderTodos();
+        todoInput.value = "";
+        todoInput.focus();
+      }
+
+      function renderCalendarDate() {
+        const now = new Date();
+        calendarDate.textContent =
+          `${pad(now.getMonth() + 1)} / ${pad(now.getDate())} · ${WEEK_SHORT[now.getDay()]}`;
+      }
+
+      todoForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        addTodo(todoInput.value);
+      });
+
+      calendarToggle.addEventListener("click", () => {
+        const open = calendarPanel.classList.toggle("is-open");
+        calendarToggle.setAttribute("aria-expanded", String(open));
+        calendarToggle.setAttribute("aria-label", open ? "關閉今日行程" : "開啟今日行程");
+      });
+
+      todos = loadTodos();
+      renderTodos();
+      renderCalendarDate();
+
+      /* ===================== 即時新聞跑馬燈 ===================== */
+      const GOOGLE_NEWS_RSS = "https://news.google.com/rss?hl=zh-TW&gl=TW&ceid=TW:zh-Hant";
+      const RSS2JSON_ENDPOINT = "https://api.rss2json.com/v1/api.json?rss_url=";
+
+      const FALLBACK_NEWS = [
+        { title: "AI 助理走進日常，從排課、記帳到穿搭建議都能一手包辦", tag: "科技" },
+        { title: "金門大橋夜間光雕登場，週末吸引大批遊客朝聖", tag: "生活" },
+        { title: "新款摺疊手機亮相，主打更薄機身與全天候續航", tag: "科技" },
+        { title: "東北季風報到，專家提醒早晚溫差大注意保暖", tag: "生活" },
+        { title: "大學期末專題吹 AI 風，評審：創意與實作同樣重要", tag: "校園" }
+      ];
+
+      let newsItems = FALLBACK_NEWS.map((item) => ({ ...item }));
+
+      function renderTicker(items) {
+        const makeGroup = (hidden) => {
+          const group = document.createElement("div");
+          group.className = "ticker-group";
+          if (hidden) group.setAttribute("aria-hidden", "true");
+
+          items.forEach((news) => {
+            const item = document.createElement("span");
+            item.className = "ticker-item";
+
+            if (news.tag) {
+              const tag = document.createElement("span");
+              tag.className = "ticker-tag";
+              tag.textContent = news.tag;
+              item.append(tag);
+            }
+
+            const title = document.createElement("span");
+            title.textContent = news.title;
+            item.append(title);
+            group.append(item);
+          });
+
+          return group;
+        };
+
+        tickerTrack.replaceChildren(makeGroup(false), makeGroup(true));
+
+        window.requestAnimationFrame(() => {
+          const halfWidth = tickerTrack.scrollWidth / 2;
+          const duration = Math.max(28, Math.min(95, halfWidth / 55));
+          tickerTrack.style.animationDuration = `${duration}s`;
+        });
+      }
+
+      async function loadNews() {
+        renderTicker(newsItems);
+
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 9000);
+
+        try {
+          const response = await fetch(
+            `${RSS2JSON_ENDPOINT}${encodeURIComponent(GOOGLE_NEWS_RSS)}`,
+            { signal: controller.signal, cache: "no-store" }
+          );
+
+          if (!response.ok) throw new Error(`RSS HTTP ${response.status}`);
+
+          const data = await response.json();
+          if (!data || data.status !== "ok" || !Array.isArray(data.items)) {
+            throw new Error("RSS2JSON 回應格式異常");
+          }
+
+          const items = data.items
+            .map((item) => ({
+              title: String(item.title || "").replace(/\s+/g, " ").trim(),
+              tag: "LIVE"
+            }))
+            .filter((item) => item.title)
+            .slice(0, 8);
+
+          if (items.length < 3) throw new Error("新聞數量不足");
+
+          newsItems = items;
+          renderTicker(newsItems);
+        } catch (err) {
+          console.warn("[Magic Mirror] 即時新聞取得失敗，改用備援新聞：", err);
+          newsItems = FALLBACK_NEWS.map((item) => ({ ...item }));
+          renderTicker(newsItems);
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
+      }
+
+      function speakNews() {
+        const headlines = newsItems.slice(0, 3)
+          .map((item, index) => `第 ${index + 1} 則，${item.title}`)
+          .join("。");
+
+        const todoSpeech = todos.length
+          ? `今日待辦事項：${todos.map((todo) => `${todo.time}，${todo.text}`).join("；")}。`
+          : "今天沒有待辦事項，難得清閒。";
+
+        speakText(`毒舌管家為您播報今日焦點。${headlines}。${todoSpeech}`);
+      }
+
+      newsSpeakBtn.addEventListener("click", speakNews);
+
+      renderTicker(newsItems);
+      loadNews();
+
+      /* ===================== 今日毒舌運勢（以當日日期為種子） ===================== */
+      const FORTUNE_COLORS = [
+        { name: "熔岩橘", hex: "#ff8c42" },
+        { name: "科技藍", hex: "#38bdf8" },
+        { name: "薄荷綠", hex: "#4ade80" },
+        { name: "玫瑰粉", hex: "#f472b6" },
+        { name: "薰衣草紫", hex: "#a78bfa" },
+        { name: "奶油白", hex: "#f5e6c8" },
+        { name: "曜石黑", hex: "#4b545f" },
+        { name: "夕陽金", hex: "#fbbf24" }
+      ];
+
+      const FORTUNE_ITEMS = [
+        { emoji: "🧦", name: "條紋長襪" },
+        { emoji: "🧢", name: "老帽" },
+        { emoji: "🧥", name: "防風外套" },
+        { emoji: "👟", name: "白球鞋" },
+        { emoji: "🎧", name: "耳罩式耳機" },
+        { emoji: "⌚", name: "金屬手錶" },
+        { emoji: "👜", name: "帆布托特包" },
+        { emoji: "🧣", name: "針織圍巾" },
+        { emoji: "🕶️", name: "復古墨鏡" },
+        { emoji: "🧴", name: "保濕噴霧" }
+      ];
+
+      const FORTUNE_QUIPS = {
+        5: [
+          "運氣好到走路都會撿到錢，記得抬頭，別只顧著滑手機。",
+          "今天你講話有人聽，難得，把握機會多說兩句。",
+          "氣勢滿分，連你寫了三天的 bug 都可能自己消失。"
+        ],
+        4: [
+          "整體不錯，唯一敗筆是你那頭沒整理的頭髮。",
+          "貴人運不錯，但貴人看到你的穿搭可能會想退貨。",
+          "運勢穩穩的，至少今天不會被當掉。"
+        ],
+        3: [
+          "普通到不行的一天，跟你的人生規劃一樣空白。",
+          "運勢平平，至少不會比你的期末專題更慘。",
+          "不好也不壞，適合把該做的事做完，雖然你大概不會。"
+        ],
+        2: [
+          "今天少說話、多喝水，你的嘴比天氣還容易出事。",
+          "約會運低迷，建議在家把程式碼整理乾淨比較實在。",
+          "小凶。出門記得帶傘，也記得帶腦。"
+        ],
+        1: [
+          "今天就別出門了，地球暫時不歡迎你。",
+          "諸事不順，唯一值得慶幸的是你還活著。",
+          "大凶。建議躺回床上，把今天當作系統維護日。"
+        ]
+      };
+
+      let currentFortune = null;
+
+      function hashString(str) {
+        let h = 2166136261;
+        for (let i = 0; i < str.length; i += 1) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return h >>> 0;
+      }
+
+      // 可重現的偽隨機數：同一天永遠得到同一組運勢
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function random() {
+          a = (a + 0x6d2b79f5) >>> 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function pickOne(rng, list) {
+        return list[Math.floor(rng() * list.length) % list.length];
+      }
+
+      function buildFortune() {
+        const now = new Date();
+        const seedText = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+        const rng = mulberry32(hashString(seedText));
+
+        const stars = 1 + Math.floor(rng() * 5);
+        const color = pickOne(rng, FORTUNE_COLORS);
+        const item = pickOne(rng, FORTUNE_ITEMS);
+        const quip = pickOne(rng, FORTUNE_QUIPS[stars]);
+
+        return { stars, color, item, quip };
+      }
+
+      function renderFortune() {
+        currentFortune = buildFortune();
+        const { stars, color, item, quip } = currentFortune;
+
+        const starNodes = [];
+        for (let i = 0; i < 5; i += 1) {
+          const star = document.createElement("span");
+          star.className = i < stars ? "star is-on" : "star";
+          star.textContent = "★";
+          starNodes.push(star);
+        }
+
+        fortuneStars.replaceChildren(...starNodes);
+        fortuneStars.setAttribute("aria-label", `綜合運勢 ${stars} 顆星，滿分 5 顆星`);
+        fortuneQuip.textContent = quip;
+        fortuneColor.textContent = color.name;
+        fortuneSwatch.style.background = color.hex;
+        fortuneSwatch.style.boxShadow = `0 0 9px ${color.hex}`;
+        fortuneItem.textContent = `${item.emoji} ${item.name}`;
+      }
+
+      function fortuneSentence() {
+        if (!currentFortune) return "";
+        const { stars, color, item, quip } = currentFortune;
+        return `今日綜合運勢 ${stars} 顆星，滿分 5 顆。幸運色是${color.name}，幸運穿搭單品是${item.name}。${quip}`;
+      }
+
+      function flashFortuneCard() {
+        fortuneCard.classList.remove("is-flash");
+        void fortuneCard.offsetWidth;   // 強制 reflow，讓動畫可以重播
+        fortuneCard.classList.add("is-flash");
+        window.setTimeout(() => fortuneCard.classList.remove("is-flash"), 1600);
+      }
+
+      function speakFortune() {
+        flashFortuneCard();
+        speakText(fortuneSentence());
+      }
+
+      function openFortunePanel() {
+        if (window.matchMedia("(max-width: 1260px)").matches) {
+          sideStack.classList.add("is-modal");
+        }
+        speakFortune();
+      }
+
+      fortuneSpeak.addEventListener("click", speakFortune);
+      fortuneToggle.addEventListener("click", openFortunePanel);
+      stackClose.addEventListener("click", () => sideStack.classList.remove("is-modal"));
+
+      renderFortune();
+
+      /* ===================== 球賽比分快訊（ESPN Scoreboard API） ===================== */
+      const ESPN_NBA = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard";
+      const ESPN_MLB = "https://site.web.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard";
+
+      const FALLBACK_GAMES = [
+        {
+          league: "NBA",
+          status: "終場",
+          live: false,
+          teams: [
+            { abbr: "LAL", name: "湖人", score: "112", winner: true },
+            { abbr: "GSW", name: "勇士", score: "108", winner: false }
+          ]
+        },
+        {
+          league: "MLB",
+          status: "終場",
+          live: false,
+          teams: [
+            { abbr: "LAD", name: "道奇", score: "5", winner: true },
+            { abbr: "NYY", name: "洋基", score: "3", winner: false }
+          ]
+        },
+        {
+          league: "NBA",
+          status: "第 4 節 02:15",
+          live: true,
+          teams: [
+            { abbr: "BOS", name: "塞爾提克", score: "96", winner: false },
+            { abbr: "MIA", name: "熱火", score: "94", winner: false }
+          ]
+        }
+      ];
+
+      function renderSports(games, source) {
+        sportsSource.textContent = source;
+
+        if (!games.length) {
+          const note = document.createElement("p");
+          note.className = "sports-note";
+          note.textContent = "目前沒有賽事資料，晚點再來看。";
+          sportsList.replaceChildren(note);
+          return;
+        }
+
+        const cards = games.slice(0, 2).map((game) => {
+          const card = document.createElement("div");
+          card.className = "game-card";
+
+          const top = document.createElement("div");
+          top.className = "game-top";
+
+          const league = document.createElement("span");
+          league.className = "game-league";
+          league.textContent = game.league;
+
+          const status = document.createElement("span");
+          status.className = game.live ? "game-status is-live" : "game-status";
+          status.textContent = game.status;
+
+          top.append(league, status);
+
+          const teams = game.teams.map((team) => {
+            const row = document.createElement("div");
+            row.className = team.winner ? "game-team is-winner" : "game-team";
+
+            const abbr = document.createElement("span");
+            abbr.className = "team-abbr";
+            abbr.textContent = team.abbr;
+
+            const name = document.createElement("span");
+            name.className = "team-name";
+            name.textContent = team.name;
+
+            const score = document.createElement("span");
+            score.className = "team-score";
+            score.textContent = team.score;
+
+            row.append(abbr, name, score);
+            return row;
+          });
+
+          card.append(top, ...teams);
+          return card;
+        });
+
+        sportsList.replaceChildren(...cards);
+      }
+
+      function parseEspnBoard(data, league) {
+        const events = data && Array.isArray(data.events) ? data.events : [];
+        const games = [];
+
+        events.forEach((event) => {
+          const comp = event.competitions && event.competitions[0];
+          if (!comp) return;
+
+          const competitors = Array.isArray(comp.competitors) ? comp.competitors : [];
+          if (competitors.length < 2) return;
+
+          const statusType = (comp.status && comp.status.type) || {};
+          const completed = statusType.completed === true;
+          const detail = statusType.shortDetail || statusType.detail || statusType.description || "";
+
+          games.push({
+            league,
+            status: completed ? "終場" : (detail || "進行中"),
+            live: !completed,
+            teams: competitors.map((c) => ({
+              abbr: (c.team && (c.team.abbreviation || c.team.shortDisplayName)) || "TBD",
+              name: (c.team && (c.team.shortDisplayName || c.team.displayName || c.team.name)) || "未知",
+              score: c.score !== undefined && c.score !== null ? String(c.score) : "-",
+              winner: c.winner === true
+            }))
+          });
+        });
+
+        // 完賽的排前面，看起來才像最新結果
+        return games.sort((a, b) => Number(a.live) - Number(b.live));
+      }
+
+      async function loadSports() {
+        const leagues = [
+          { url: ESPN_NBA, league: "NBA" },
+          { url: ESPN_MLB, league: "MLB" }
+        ];
+
+        for (const entry of leagues) {
+          const controller = new AbortController();
+          const timeoutId = window.setTimeout(() => controller.abort(), 7000);
+
+          try {
+            const response = await fetch(entry.url, { signal: controller.signal, cache: "no-store" });
+            if (!response.ok) throw new Error(`ESPN HTTP ${response.status}`);
+
+            const games = parseEspnBoard(await response.json(), entry.league);
+            if (games.length) {
+              renderSports(games, "ESPN LIVE");
+              return;
+            }
+          } catch (err) {
+            console.warn(`[Magic Mirror] ${entry.league} 比分取得失敗：`, err);
+          } finally {
+            window.clearTimeout(timeoutId);
+          }
+        }
+
+        renderSports(FALLBACK_GAMES, "DEMO");
+      }
+
+      renderSports(FALLBACK_GAMES, "DEMO");
+      loadSports();
+
+      /* ===================== e-family IoT 智慧家庭控制 ===================== */
+      const iotState = { light: false, ac: false, acTemp: 24, robot: false };
+
+      function setLight(on, speak = true) {
+        iotState.light = on;
+        document.body.classList.toggle("is-lamp-on", on);
+        iotLightBtn.setAttribute("aria-checked", String(on));
+        iotLightItem.classList.toggle("is-on", on);
+        iotLightState.textContent = on ? "ON · 補光燈已開啟" : "OFF · 已關閉";
+
+        if (speak) {
+          speakText(on
+            ? "已為您開啟魔鏡補光燈，這下總算看得清楚你的黑眼圈了。"
+            : "燈已關閉。房間暗成這樣，你是想省電還是想省人生？");
+        }
+      }
+
+      function updateAcUi() {
+        iotAcState.textContent = iotState.ac ? `ON · 設定 ${iotState.acTemp}°C` : "OFF · 已關閉";
+        iotAcTempEl.textContent = `${iotState.acTemp}°C`;
+        iotAcDown.disabled = !iotState.ac;
+        iotAcUp.disabled = !iotState.ac;
+      }
+
+      function setAc(on, speak = true) {
+        iotState.ac = on;
+        iotAcBtn.setAttribute("aria-checked", String(on));
+        iotAcItem.classList.toggle("is-on", on);
+        updateAcUi();
+
+        if (speak) {
+          speakText(on
+            ? `冷氣已開啟，設定 ${iotState.acTemp} 度。電費記得自己繳。`
+            : "冷氣關了，北極熊表示感謝。");
+        }
+      }
+
+      function changeAcTemp(delta) {
+        if (!iotState.ac) {
+          setAc(true);
+          return;
+        }
+
+        const next = Math.min(30, Math.max(16, iotState.acTemp + delta));
+        if (next === iotState.acTemp) {
+          speakText(delta > 0
+            ? "已經 30 度了，再高就變成烤箱。"
+            : "16 度還不夠？你是想住進冷凍庫嗎？");
+          return;
+        }
+
+        iotState.acTemp = next;
+        updateAcUi();
+        speakText(`冷氣溫度調到 ${next} 度。`);
+      }
+
+      function setRobot(on, speak = true) {
+        iotState.robot = on;
+        iotRobotBtn.setAttribute("aria-checked", String(on));
+        iotRobotItem.classList.toggle("is-on", on);
+        iotRobotState.textContent = on ? "清掃中 · 請收好腳" : "待機中 · 已回充";
+
+        if (speak) {
+          speakText(on
+            ? "掃地機器人出發，腳記得收好，它不長眼。"
+            : "掃地機器人回充完畢。地板就交給你的良心了。");
+        }
+      }
+
+      function setIotOpen(open) {
+        iotPanel.classList.toggle("is-open", open);
+        iotToggle.setAttribute("aria-expanded", String(open));
+        iotToggle.setAttribute("aria-label", open ? "關閉智慧家庭控制中心" : "開啟智慧家庭控制中心");
+      }
+
+      iotToggle.addEventListener("click", () => setIotOpen(!iotPanel.classList.contains("is-open")));
+      iotClose.addEventListener("click", () => setIotOpen(false));
+      iotLightBtn.addEventListener("click", () => setLight(!iotState.light));
+      iotAcBtn.addEventListener("click", () => setAc(!iotState.ac));
+      iotAcDown.addEventListener("click", () => changeAcTemp(-1));
+      iotAcUp.addEventListener("click", () => changeAcTemp(1));
+      iotRobotBtn.addEventListener("click", () => setRobot(!iotState.robot));
+      updateAcUi();
+
+      /* ===================== 語音聲控（Web Speech API） ===================== */
+      const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const voiceSupported = typeof SpeechRecognitionCtor === "function";
+
+      let recognition = null;
+      let listening = false;
+      let toastTimer = 0;
+
+      function showToast(text, isListening) {
+        voiceHeard.textContent = text;
+        voiceToast.classList.add("is-visible");
+        voiceToast.classList.toggle("is-listening", Boolean(isListening));
+      }
+
+      function hideToastSoon(delay) {
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => {
+          if (!listening) {
+            voiceToast.classList.remove("is-visible");
+            voiceToast.classList.remove("is-listening");
+          }
+        }, delay);
+      }
+
+      function announceHeard(raw, action) {
+        showToast(`「${raw}」 → ${action}`, false);
+        hideToastSoon(4500);
+      }
+
+      function normalizeSpeech(text) {
+        return String(text).replace(/[\s，。、！？!?,.;：:；「」『』]/g, "");
+      }
+
+      function handleVoiceCommand(raw) {
+        const text = normalizeSpeech(raw);
+        if (!text) return;
+
+        if (/掃描|膚質|皮膚|氣色/.test(text)) {
+          announceHeard(raw, "啟動膚質氣色掃描");
+          if (!runSkinScan()) {
+            speakText("你連臉都沒對準鏡頭，是要我掃哪裡？");
+          }
+          return;
+        }
+
+        if (/新聞|頭條|播報/.test(text)) {
+          announceHeard(raw, "語音報新聞");
+          speakNews();
+          return;
+        }
+
+        if (/運勢|運氣|星座/.test(text)) {
+          announceHeard(raw, "今日毒舌運勢");
+          speakFortune();
+          return;
+        }
+
+        if (/開燈|開主燈|亮一點|補光/.test(text)) {
+          announceHeard(raw, "開啟房間主燈");
+          setLight(true);
+          return;
+        }
+
+        if (/關燈|關主燈|暗一點/.test(text)) {
+          announceHeard(raw, "關閉房間主燈");
+          setLight(false);
+          return;
+        }
+
+        if (/清除|清空|全部拿下|脫掉/.test(text)) {
+          announceHeard(raw, "清除所有 AR 配件");
+          clearAccessories();
+          speakText("配件全清。很好，終於肯面對真實的自己了。");
+          return;
+        }
+
+        if (/帽子|紳士帽|棒球帽/.test(text)) {
+          const on = toggleAccessory("hat");
+          announceHeard(raw, on ? "戴上帽子" : "脫下帽子");
+          speakText(on ? "帽子已戴上，品味有沒有加分我不敢保證。" : "帽子拿掉了，頭髮記得整理一下。");
+          return;
+        }
+
+        if (/墨鏡|太陽眼鏡|眼鏡/.test(text)) {
+          const on = toggleAccessory("glasses");
+          announceHeard(raw, on ? "戴上墨鏡" : "拿下墨鏡");
+          speakText(on ? "墨鏡已戴上，耍帥指數上升，顏值不變。" : "墨鏡拿下來了，眼神記得有點精神。");
+          return;
+        }
+
+        if (/圍巾/.test(text)) {
+          const on = toggleAccessory("scarf");
+          announceHeard(raw, on ? "圍上圍巾" : "拿下圍巾");
+          speakText(on ? "圍巾圍好了，總算看起來沒那麼隨便。" : "圍巾拿掉了，脖子自己保暖。");
+          return;
+        }
+
+        if (/冷氣|空調/.test(text)) {
+          setAc(!iotState.ac);
+          announceHeard(raw, iotState.ac ? "開啟冷氣空調" : "關閉冷氣空調");
+          return;
+        }
+
+        if (/掃地|掃地機|機器人/.test(text)) {
+          setRobot(!iotState.robot);
+          announceHeard(raw, iotState.robot ? "掃地機器人開始清掃" : "掃地機器人回充");
+          return;
+        }
+
+        announceHeard(raw, "沒有對應指令");
+        speakText("我聽不懂你在說什麼，嘴巴張開一點，或是講清楚一點。");
+      }
+
+      function startListening() {
+        if (!recognition || listening) return;
+
+        if (!appStarted) {
+          showToast("先點「啟動魔鏡」，再讓我聽你說話。", false);
+          hideToastSoon(3000);
+          return;
+        }
+
+        stopSpeaking();   // 避免語音播報被麥克風收進去
+        try {
+          recognition.start();
+        } catch (err) {
+          // 已經在收音時重複 start() 會丟錯，忽略即可
+        }
+      }
+
+      function stopListening() {
+        if (!recognition) return;
+        try {
+          recognition.stop();
+        } catch (err) {
+          // 沒有在收音時 stop() 會丟錯，忽略即可
+        }
+      }
+
+      function toggleListening() {
+        if (listening) {
+          stopListening();
+        } else {
+          startListening();
+        }
+      }
+
+      if (voiceSupported) {
+        recognition = new SpeechRecognitionCtor();
+        recognition.lang = "zh-TW";
+        recognition.interimResults = true;
+        recognition.continuous = false;
+        recognition.maxAlternatives = 1;
+
+        recognition.onstart = () => {
+          listening = true;
+          voiceBtn.classList.add("is-listening");
+          voiceBtn.setAttribute("aria-pressed", "true");
+          showToast("正在聆聽…試著說「掃描」、「新聞」、「運勢」或「開燈」", true);
+        };
+
+        recognition.onresult = (event) => {
+          let interim = "";
+          let finalText = "";
+
+          for (let i = event.resultIndex; i < event.results.length; i += 1) {
+            const result = event.results[i];
+            const transcript = result[0] ? result[0].transcript : "";
+            if (result.isFinal) {
+              finalText += transcript;
+            } else {
+              interim += transcript;
+            }
+          }
+
+          const heard = (finalText || interim).trim();
+          if (heard) {
+            showToast(`「${heard}」${finalText ? " · 辨識完成" : " · 辨識中…"}`, !finalText);
+          }
+
+          if (finalText.trim()) {
+            handleVoiceCommand(finalText.trim());
+          }
+        };
+
+        recognition.onerror = (event) => {
+          const messages = {
+            "not-allowed": "麥克風權限被拒絕，請在網址列允許麥克風。",
+            "service-not-allowed": "瀏覽器不允許語音服務，建議改用 Chrome。",
+            "no-speech": "沒聽到聲音，再說一次吧。",
+            "audio-capture": "找不到麥克風裝置。",
+            "network": "語音服務連線失敗，檢查一下網路。",
+            "aborted": ""
+          };
+
+          const message = messages[event.error];
+          if (message === undefined) {
+            showToast(`語音辨識錯誤：${event.error}`, false);
+            hideToastSoon(4500);
+          } else if (message) {
+            showToast(message, false);
+            hideToastSoon(4500);
+          }
+        };
+
+        recognition.onend = () => {
+          listening = false;
+          voiceBtn.classList.remove("is-listening");
+          voiceBtn.setAttribute("aria-pressed", "false");
+          hideToastSoon(4200);
+        };
+      } else {
+        voiceBtn.disabled = true;
+        voiceBtn.textContent = "🎙️ 不支援語音";
+        voiceBtn.title = "此瀏覽器不支援語音辨識，建議使用 Chrome";
+      }
+
+      // 點一下切換收音；長按則放開即停止
+      let pressTimer = 0;
+      let holdStarted = false;
+
+      voiceBtn.addEventListener("pointerdown", (event) => {
+        if (!voiceSupported) return;
+        event.preventDefault();
+        holdStarted = false;
+        window.clearTimeout(pressTimer);
+        pressTimer = window.setTimeout(() => {
+          holdStarted = true;
+          startListening();
+        }, 260);
+      });
+
+      voiceBtn.addEventListener("pointerup", () => {
+        window.clearTimeout(pressTimer);
+        if (holdStarted) {
+          stopListening();
+        } else {
+          toggleListening();
+        }
+      });
+
+      voiceBtn.addEventListener("pointercancel", () => {
+        window.clearTimeout(pressTimer);
+        if (holdStarted) stopListening();
+      });
+
+      voiceBtn.addEventListener("pointerleave", () => {
+        window.clearTimeout(pressTimer);
+      });
+
+      // 鍵盤操作（Enter / Space）時也能啟動語音
+      voiceBtn.addEventListener("click", (event) => {
+        if (event.detail === 0 && voiceSupported) toggleListening();
+      });
+
+      retryBtn.addEventListener("click", startCamera);
+
+      // 頁面關閉時釋放鏡頭與語音
+      window.addEventListener("pagehide", () => {
+        if (stream) stream.getTracks().forEach((track) => track.stop());
+        if (synth) synth.cancel();
+      });
+    })();
+  </script>
+  <script src="ai-brain.js"></script>
+  <script src="party-modes.js"></script>
+  <script src="face-id.js"></script>
+  <script src="media-line-gen.js"></script>
+  <script src="extra-modes.js"></script>
+  <script src="voice-wake.js"></script>
+</body>
+</html>
