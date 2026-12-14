@@ -86,6 +86,20 @@
 
 ---
 
+## 🎬 實機功能展示影片（Demo Videos）
+
+> 以下 5 支 `1280×720 (30fps H.264)` 影片皆透過 [`scripts/record_demo.js`](./scripts/record_demo.js) 搭配虛擬人像鏡頭自動錄製。
+
+| 影片 | 涵蓋功能 | 時長 |
+|---|---|---:|
+| [`01_home_ar_skin_iot.mp4`](./docs/demo_videos/01_home_ar_skin_iot.mp4) | 日常管家、天氣與穿搭建議、MediaPipe AR 帽子／墨鏡追蹤、膚質氣色掃描、IoT 補光燈 | 31.9s |
+| [`02_ai_chat_voice.mp4`](./docs/demo_videos/02_ai_chat_voice.mp4) | AI 智慧大腦對話面板、模擬打字問答與中央台詞同步、視覺穿搭與氣色鑑定 | 23.3s |
+| [`03_entertainment_modes.mp4`](./docs/demo_videos/03_entertainment_modes.mp4) | 韓系 Y2K 人生四格拍貼機、選擇障礙美食拉霸＋熱量審判、6 秒 AI 微表情測謊讀心 | 47.3s |
+| [`04_signin_extra_modes.mp4`](./docs/demo_videos/04_signin_extra_modes.mp4) | 簽到小魔鏡刷臉開門解鎖與會議任務、社區魔鏡包裹條碼憑證、客服魔鏡優惠／申辦單號／Q&A | 64.4s |
+| [`05_media_line_global.mp4`](./docs/demo_videos/05_media_line_global.mp4) | Lo-fi 合成音樂與即時頻譜、AI 今日穿搭生圖、LINE 隨身日報 QR Code、全球重要新聞 | 39.0s |
+
+---
+
 ## ✨ 核心特色與功能模組
 
 本專案以 **核心單頁 `index.html` ＋ 6 個獨立 IIFE 外掛模組** 建構，不依賴前端框架、打包器或後端伺服器，透過全域事件與對外 API 協作，並在外部資源失效時全面支援優雅降級。

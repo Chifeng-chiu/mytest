@@ -39,6 +39,9 @@ temp/
 .idea/
 *.sublime-workspace
 
+# Large generated virtual webcam signal
+virtual-cam.y4m
+
 # Local secrets (if ever added)
 .env
 .env.local
