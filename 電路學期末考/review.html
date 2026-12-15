@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>電路學期末考題庫・白板筆記・公告校對工作台</title>
+
+  <!-- KaTeX CDN -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+
+  <!-- Fallback bundle for direct file:// opening without CORS -->
+  <script src="all_data.js"></script>
+
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-muted: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --warn-bg: #fffbeb;
+      --warn-border: #f59e0b;
+      --warn-text: #92400e;
+      --ok-bg: #ecfdf5;
+      --ok-border: #10b981;
+      --ok-text: #065f46;
+      --note-bg: #f5f3ff;
+      --note-border: #8b5cf6;
+      --note-text: #5b21b6;
+      --info-bg: #fff7ed;
+      --info-border: #ea580c;
+      --info-text: #9a3412;
+      --danger: #dc2626;
+      --radius: 12px;
+      --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.68;
+    }
+
+    /* Sticky Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    .topbar-row {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .topbar-row.sub {
+      padding-top: 6px;
+      padding-bottom: 10px;
+      border-top: 1px solid #f1f5f9;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .brand h1 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+
+    /* Main Tabs */
+    .tabs {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 3px;
+      border-radius: 10px;
+      gap: 3px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+    }
+    .tab-count {
+      font-size: 11.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.08);
+      color: inherit;
+    }
+    .tab-btn.active .tab-count { background: var(--primary-soft); color: var(--primary); }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+    .search-input, .select-input {
+      padding: 6px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--text);
+    }
+    .search-input { width: 210px; }
+    .search-input:focus, .select-input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { background: var(--surface-muted); border-color: #cbd5e1; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-danger { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
+    .btn-danger:hover { background: #fee2e2; }
+    .btn-ok { color: var(--ok-text); border-color: #a7f3d0; background: var(--ok-bg); }
+    .btn-warn { color: var(--warn-text); border-color: #fcd34d; background: var(--warn-bg); }
+    .btn-note { color: var(--note-text); border-color: #ddd6fe; background: var(--note-bg); }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: #94a3b8; color: var(--text); }
+    .chip.active { background: var(--text); color: #fff; border-color: var(--text); }
+    .chip.warn.active { background: #d97706; border-color: #d97706; }
+
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .progress-bar {
+      width: 120px;
+      height: 7px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill { height: 100%; background: var(--ok-border); transition: width 0.25s ease; }
+
+    /* Main Area */
+    main {
+      max-width: 1500px;
+      margin: 18px auto 70px;
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* Card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      scroll-margin-top: 130px;
+    }
+    .card.needs-review { border-left: 5px solid var(--warn-border); }
+    .card.verified { border-left: 5px solid var(--ok-border); }
+    .card.note-card { border-left: 5px solid var(--note-border); }
+    .card.info-card { border-left: 5px solid var(--info-border); }
+    .card.flash { animation: flashRing 1.4s ease; }
+    @keyframes flashRing {
+      0% { box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.55); }
+      100% { box-shadow: var(--shadow); }
+    }
+
+    .card-header {
+      padding: 10px 16px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .qid {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #fff;
+    }
+    .badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+    }
+    .badge-book { background: #1e40af; color: #fff; }
+    .badge-topic { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .badge-file { background: #f1f5f9; color: #475569; border-color: #cbd5e1; font-family: ui-monospace, monospace; font-weight: 600; }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-text); border-color: #fcd34d; }
+    .badge-ok { background: var(--ok-bg); color: var(--ok-text); border-color: #a7f3d0; }
+    .badge-note { background: var(--note-bg); color: var(--note-text); border-color: #ddd6fe; cursor: pointer; }
+    .badge-note:hover { background: #ede9fe; }
+    .badge-info { background: var(--info-bg); color: var(--info-text); border-color: #fed7aa; }
+
+    .card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .card-actions .btn { padding: 4px 9px; font-size: 12px; }
+
+    .card-body {
+      display: grid;
+      grid-template-columns: minmax(320px, 43%) 1fr;
+    }
+    @media (max-width: 960px) {
+      .card-body { grid-template-columns: 1fr; }
+    }
+
+    .img-pane {
+      background: #0f172a;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      border-right: 1px solid var(--border);
+    }
+    .main-img-wrap {
+      position: relative;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+    }
+    .main-img-wrap img {
+      max-width: 100%;
+      max-height: 500px;
+      object-fit: contain;
+      border-radius: 6px;
+      cursor: zoom-in;
+      background: #1e293b;
+    }
+    .img-hint {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      background: rgba(15, 23, 42, 0.8);
+      color: #f8fafc;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+
+    /* Linked Teacher Note Strip inside Question Card */
+    .teacher-notes-strip {
+      width: 100%;
+      background: rgba(139, 92, 246, 0.14);
+      border: 1px solid rgba(167, 139, 250, 0.4);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: #ede9fe;
+    }
+    .teacher-notes-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .teacher-thumbs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .teacher-thumbs img {
+      width: 96px;
+      height: 72px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 2px solid #a78bfa;
+      cursor: zoom-in;
+    }
+    .teacher-jump {
+      background: #7c3aed;
+      color: #fff;
+      border: none;
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .teacher-jump:hover { background: #6d28d9; }
+
+    .content-pane {
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .section-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .rendered-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 15px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .rendered-box.answer-box {
+      background: #f0fdf4;
+      border-color: #86efac;
+      font-weight: 600;
+      color: #064e3b;
+    }
+    .rendered-box.solution-box {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+      font-size: 14.2px;
+    }
+    .rendered-box .katex-display {
+      margin: 0.55em 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+
+    .solution-hidden-mask {
+      background: #f1f5f9;
+      border: 1px dashed #94a3b8;
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+      color: #475569;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .solution-hidden-mask:hover { background: #e2e8f0; }
+
+    .review-banner {
+      background: var(--warn-bg);
+      border: 1px solid #fcd34d;
+      color: var(--warn-text);
+      padding: 9px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .highlights-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .highlights-list li {
+      background: var(--info-bg);
+      color: var(--info-text);
+      border: 1px solid #fdba74;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    /* Inline Editor */
+    .editor-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      background: #f8fafc;
+      border: 1px dashed #94a3b8;
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .editor-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .editor-field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 3px;
+    }
+    .editor-field textarea,
+    .editor-field input {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Microsoft JhengHei", monospace;
+      font-size: 12.8px;
+      background: #fff;
+      color: var(--text);
+    }
+    .editor-field textarea { min-height: 82px; resize: vertical; }
+
+    /* Lightbox */
+    .lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(2, 6, 23, 0.92);
+      flex-direction: column;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 18px;
+      background: rgba(15, 23, 42, 0.96);
+      color: #fff;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .lightbox-tools { display: flex; gap: 8px; }
+    .lightbox-tools button {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 5px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .lightbox-tools button:hover { background: rgba(255, 255, 255, 0.24); }
+    .lightbox-stage {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .lightbox-stage img {
+      transform-origin: center center;
+      transition: transform 0.12s ease;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 50px 20px;
+      color: var(--text-muted);
+      background: var(--surface);
+      border-radius: var(--radius);
+      border: 1px dashed var(--border);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.2s ease;
+      pointer-events: none;
+      z-index: 300;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <h1>⚡ 電路學期末考工作台</h1>
+        <nav class="tabs" id="mainTabs">
+          <button class="tab-btn active" data-tab="questions">📘 正式考題 <span class="tab-count" id="tabCountQ">0</span></button>
+          <button class="tab-btn" data-tab="notes">🧑‍🏫 白板筆記 <span class="tab-count" id="tabCountN">0</span></button>
+          <button class="tab-btn" data-tab="announcements">📢 考試公告 <span class="tab-count" id="tabCountA">0</span></button>
+        </nav>
+      </div>
+
+      <div class="controls">
+        <input id="searchInput" class="search-input" type="search" placeholder="搜尋題號、主題、檔名或關鍵字..." />
+        <button class="btn" id="toggleSolutionsBtn" title="練習模式：隱藏或顯示所有解答與詳解">👁 隱藏解答</button>
+        <button class="btn" id="resetBtn" title="清除瀏覽器編輯暫存，還原原始資料">↺ 還原初始</button>
+        <button class="btn btn-primary" id="exportBtn">⬇ 匯出目前分類 JSON</button>
+      </div>
+    </div>
+
+    <div class="topbar-row sub" id="subToolbar">
+      <div class="chips" id="filterChips"></div>
+      <div class="controls">
+        <select id="topicSelect" class="select-input" style="display:none"></select>
+        <div class="progress-wrap" id="progressWrap">
+          <span id="progressText">已確認：0 / 0</span>
+          <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="cardContainer"></main>
+
+  <!-- Image Lightbox -->
+  <div class="lightbox" id="lightbox">
+    <div class="lightbox-bar">
+      <span id="lightboxTitle">原圖檢視</span>
+      <div class="lightbox-tools">
+        <button id="zoomOutBtn">－ 縮小</button>
+        <button id="zoomResetBtn">100%</button>
+        <button id="zoomInBtn">＋ 放大</button>
+        <button id="rotateBtn">⟳ 旋轉 90°</button>
+        <button id="closeLightboxBtn">✕ 關閉 (ESC)</button>
+      </div>
+    </div>
+    <div class="lightbox-stage" id="lightboxStage">
+      <img id="lightboxImg" src="" alt="放大檢視" />
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'electric_circuits_3cat_v2';
+    let originalStore = { questions: [], notes: [], announcements: [] };
+    let store = { questions: [], notes: [], announcements: [] };
+
+    let activeTab = 'questions'; // 'questions' | 'notes' | 'announcements'
+    let qFilter = 'all';
+    let nFilter = 'all';
+    let topicFilter = 'all';
+    let searchQuery = '';
+    let hideSolutionsGlobal = false;
+    const revealedIds = new Set();
+    const editingIds = new Set();
+
+    // Lightbox state
+    let lbScale = 1;
+    let lbRotate = 0;
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2500);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function renderMath(container) {
+      if (typeof renderMathInElement === 'function') {
+        renderMathInElement(container, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false }
+          ],
+          throwOnError: false,
+          strict: false
+        });
+      }
+    }
+
+    function saveStore() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      } catch (e) {
+        console.warn('localStorage save failed:', e);
+      }
+    }
+
+    async function fetchJsonSafe(url) {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (res.ok) return await res.json();
+      } catch {}
+      return null;
+    }
+
+    async function initData() {
+      const [q, n, a] = await Promise.all([
+        fetchJsonSafe('questions.json'),
+        fetchJsonSafe('notes.json'),
+        fetchJsonSafe('announcements.json')
+      ]);
+
+      const fallback = window.REVIEW_DATA || { questions: [], notes: [], announcements: [] };
+      originalStore = {
+        questions: Array.isArray(q) ? q : (fallback.questions || []),
+        notes: Array.isArray(n) ? n : (fallback.notes || []),
+        announcements: Array.isArray(a) ? a : (fallback.announcements || [])
+      };
+
+      const cached = localStorage.getItem(STORAGE_KEY);
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          if (parsed && Array.isArray(parsed.questions) && parsed.questions.length > 0) {
+            store = parsed;
+            showToast('已載入上次編輯暫存（按「還原初始」可重置）');
+            populateTopicSelect();
+            renderAll();
+            return;
+          }
+        } catch {}
+      }
+
+      store = JSON.parse(JSON.stringify(originalStore));
+      populateTopicSelect();
+      renderAll();
+    }
+
+    function populateTopicSelect() {
+      const sel = document.getElementById('topicSelect');
+      const topics = [...new Set(store.questions.map(q => q.topic).filter(Boolean))];
+      sel.innerHTML = `<option value="all">全部主題 (${topics.length})</option>` +
+        topics.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+      sel.value = topicFilter;
+    }
+
+    function updateHeaderMeta() {
+      document.getElementById('tabCountQ').textContent = store.questions.length;
+      document.getElementById('tabCountN').textContent = store.notes.length;
+      document.getElementById('tabCountA').textContent = store.announcements.length;
+
+      const exportLabels = {
+        questions: '⬇ 匯出 questions.json',
+        notes: '⬇ 匯出 notes.json',
+        announcements: '⬇ 匯出 announcements.json'
+      };
+      document.getElementById('exportBtn').textContent = exportLabels[activeTab];
+      document.getElementById('toggleSolutionsBtn').style.display = activeTab === 'questions' ? 'inline-flex' : 'none';
+      document.getElementById('topicSelect').style.display = activeTab === 'questions' ? 'inline-block' : 'none';
+      document.getElementById('progressWrap').style.display = activeTab === 'questions' ? 'flex' : 'none';
+
+      // Render sub-toolbar filter chips per tab
+      const chipsEl = document.getElementById('filterChips');
+      if (activeTab === 'questions') {
+        const qs = store.questions;
+        const ch7 = qs.filter(q => String(q.book_no).startsWith('7.')).length;
+        const ch8 = qs.filter(q => String(q.book_no).startsWith('8.')).length;
+        const withNote = qs.filter(q => (q.teacher_note_images || []).length > 0).length;
+        const reviewCnt = qs.filter(q => q.needs_review).length;
+        const verifiedCnt = qs.length - reviewCnt;
+        const pct = qs.length ? Math.round((verifiedCnt / qs.length) * 100) : 0;
+        document.getElementById('progressText').textContent = `已確認：${verifiedCnt} / ${qs.length} (${pct}%)`;
+        document.getElementById('progressFill').style.width = `${pct}%`;
+
+        const defs = [
+          ['all', `全部 (${qs.length})`],
+          ['ch7', `第 7 章 (${ch7})`],
+          ['ch8', `第 8 章 (${ch8})`],
+          ['with_note', `🧑‍🏫 附老師白板 (${withNote})`],
+          ['needs_review', `⚠ 需人工核對 (${reviewCnt})`, 'warn'],
+          ['verified', `✓ 已確認 (${verifiedCnt})`]
+        ];
+        chipsEl.innerHTML = defs.map(([k, label, cls]) =>
+          `<button class="chip ${cls || ''} ${qFilter === k ? 'active' : ''}" data-filter="${k}">${label}</button>`
+        ).join('');
+      } else if (activeTab === 'notes') {
+        const ns = store.notes;
+        const linked = ns.filter(n => n.related_book_no).length;
+        const examples = ns.length - linked;
+        const defs = [
+          ['all', `全部白板 (${ns.length})`],
+          ['linked', `🔗 對應課本習題 (${linked})`],
+          ['example', `📖 課堂例題 (${examples})`]
+        ];
+        chipsEl.innerHTML = defs.map(([k, label]) =>
+          `<button class="chip ${nFilter === k ? 'active' : ''}" data-filter="${k}">${label}</button>`
+        ).join('');
+      } else {
+        chipsEl.innerHTML = `<span style="font-size:12.5px;color:var(--text-muted);font-weight:600">📌 顯示全部期末考行政公告與考題重點清單（共 ${store.announcements.length} 則）</span>`;
+      }
+    }
+
+    function renderQuestionsTab() {
+      const qLower = searchQuery.trim().toLowerCase();
+      const list = store.questions.filter(q => {
+        if (qFilter === 'ch7' && !String(q.book_no).startsWith('7.')) return false;
+        if (qFilter === 'ch8' && !String(q.book_no).startsWith('8.')) return false;
+        if (qFilter === 'with_note' && !(q.teacher_note_images && q.teacher_note_images.length > 0)) return false;
+        if (qFilter === 'needs_review' && !q.needs_review) return false;
+        if (qFilter === 'verified' && q.needs_review) return false;
+        if (topicFilter !== 'all' && q.topic !== topicFilter) return false;
+
+        if (qLower) {
+          const hay = [q.id, q.book_no, q.topic, q.source_file, q.question_latex, q.answer, q.solution_latex, q.review_note].join(' ').toLowerCase();
+          if (!hay.includes(qLower)) return false;
+        }
+        return true;
+      });
+
+      if (list.length === 0) return `<div class="empty-state">沒有符合篩選條件的課本考題。</div>`;
+
+      return list.map(q => {
+        const isEditing = editingIds.has(q.id);
+        const showSol = !hideSolutionsGlobal || revealedIds.has(q.id);
+        const linkedNotes = store.notes.filter(n => n.related_book_no === q.book_no);
+        const noteImgs = q.teacher_note_images || [];
+
+        const teacherStrip = noteImgs.length > 0 ? `
+          <div class="teacher-notes-strip">
+            <div class="teacher-notes-head">
+              <span>🧑‍🏫 老師白板對照圖 (${noteImgs.length})</span>
+              ${linkedNotes.length > 0 ? `<button class="teacher-jump" data-action="jump-note" data-target="${escapeHtml(linkedNotes[0].id)}">查看完整白板筆記 →</button>` : ''}
+            </div>
+            <div class="teacher-thumbs">
+              ${noteImgs.map(src => `<img src="${escapeHtml(src)}" alt="老師白板" data-action="zoom-img" data-src="${escapeHtml(src)}" data-title="課本 ${escapeHtml(q.book_no)} · 老師白板對照" />`).join('')}
+            </div>
+          </div>
+        ` : '';
+
+        const solutionBlock = showSol ? `
+          <div>
+            <div class="section-label">最終答案</div>
+            <div class="rendered-box answer-box math-target">${escapeHtml(q.answer || '（尚未填寫）')}</div>
+          </div>
+          <div>
+            <div class="section-label">完整計算過程／詳解</div>
+            <div class="rendered-box solution-box math-target">${escapeHtml(q.solution_latex || '（尚未填寫）')}</div>
+          </div>
+        ` : `
+          <div class="solution-hidden-mask" data-action="reveal-one">
+            🔒 練習模式：解答與詳解已隱藏（點擊展開本題解答）
+          </div>
+        `;
+
+        const editorHtml = isEditing ? `
+          <div class="editor-grid" data-editor-kind="questions" data-editor-id="${q.id}">
+            <div class="editor-row">
+              <div class="editor-field">
+                <label>課本題號 (book_no)</label>
+                <input type="text" data-field="book_no" value="${escapeHtml(q.book_no).replace(/"/g, '&quot;')}" />
+              </div>
+              <div class="editor-field">
+                <label>主題 (topic)</label>
+                <input type="text" data-field="topic" value="${escapeHtml(q.topic).replace(/"/g, '&quot;')}" />
+              </div>
+            </div>
+            <div class="editor-field">
+              <label>題目 LaTeX (question_latex)</label>
+              <textarea data-field="question_latex">${escapeHtml(q.question_latex)}</textarea>
+            </div>
+            <div class="editor-field">
+              <label>答案 (answer)</label>
+              <input type="text" data-field="answer" value="${escapeHtml(q.answer).replace(/"/g, '&quot;')}" />
+            </div>
+            <div class="editor-field">
+              <label>詳解 LaTeX (solution_latex)</label>
+              <textarea data-field="solution_latex" style="min-height:130px">${escapeHtml(q.solution_latex)}</textarea>
+            </div>
+            <div class="editor-field">
+              <label>核對備註 (review_note)</label>
+              <input type="text" data-field="review_note" value="${escapeHtml(q.review_note).replace(/"/g, '&quot;')}" />
+            </div>
+          </div>
+        ` : '';
+
+        return `
+          <article class="card ${q.needs_review ? 'needs-review' : 'verified'}" id="card-${q.id}" data-kind="questions" data-id="${q.id}">
+            <div class="card-header">
+              <div class="card-meta">
+                <span class="qid">${escapeHtml(q.id)}</span>
+                <span class="badge badge-book">題號 ${escapeHtml(q.book_no)}</span>
+                <span class="badge badge-topic">${escapeHtml(q.topic)}</span>
+                <span class="badge badge-file">${escapeHtml(q.source_file)}</span>
+                ${noteImgs.length ? '<span class="badge badge-note">🧑‍🏫 附白板對照</span>' : ''}
+                ${q.needs_review ? '<span class="badge badge-warn">⚠ 需人工核對</span>' : '<span class="badge badge-ok">✓ 已確認</span>'}
+              </div>
+              <div class="card-actions">
+                <button class="btn ${q.needs_review ? 'btn-ok' : 'btn-warn'}" data-action="toggle-review">
+                  ${q.needs_review ? '✓ 標記已核對' : '⚠ 標記需核對'}
+                </button>
+                <button class="btn" data-action="toggle-edit">${isEditing ? '收合編輯' : '✎ 編輯'}</button>
+                <button class="btn btn-danger" data-action="delete">🗑 刪除</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="img-pane">
+                <div class="main-img-wrap">
+                  <img src="${escapeHtml(q.image)}" alt="${escapeHtml(q.book_no)}" loading="lazy" data-action="zoom-img" data-src="${escapeHtml(q.image)}" data-title="${escapeHtml(q.id)} · 課本 ${escapeHtml(q.book_no)} (${escapeHtml(q.source_file)})" />
+                  <span class="img-hint">🔍 點擊放大</span>
+                </div>
+                ${teacherStrip}
+              </div>
+              <div class="content-pane">
+                ${q.review_note ? `<div class="review-banner"><strong>${q.needs_review ? '⚠ 核對備註：' : '📝 備註：'}</strong><span class="math-target">${escapeHtml(q.review_note)}</span></div>` : ''}
+                <div>
+                  <div class="section-label">題目內容</div>
+                  <div class="rendered-box math-target">${escapeHtml(q.question_latex)}</div>
+                </div>
+                ${solutionBlock}
+                ${editorHtml}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderNotesTab() {
+      const qLower = searchQuery.trim().toLowerCase();
+      const list = store.notes.filter(n => {
+        if (nFilter === 'linked' && !n.related_book_no) return false;
+        if (nFilter === 'example' && n.related_book_no) return false;
+        if (qLower) {
+          const hay = [n.id, n.related_book_no, n.source_file, n.title, n.content_latex].join(' ').toLowerCase();
+          if (!hay.includes(qLower)) return false;
+        }
+        return true;
+      });
+
+      if (list.length === 0) return `<div class="empty-state">沒有符合篩選條件的白板筆記。</div>`;
+
+      return list.map(n => {
+        const isEditing = editingIds.has(n.id);
+        const linkedQ = n.related_book_no ? store.questions.find(q => q.book_no === n.related_book_no) : null;
+
+        const editorHtml = isEditing ? `
+          <div class="editor-grid" data-editor-kind="notes" data-editor-id="${n.id}">
+            <div class="editor-row">
+              <div class="editor-field">
+                <label>標題 (title)</label>
+                <input type="text" data-field="title" value="${escapeHtml(n.title).replace(/"/g, '&quot;')}" />
+              </div>
+              <div class="editor-field">
+                <label>對應課本題號 (related_book_no)</label>
+                <input type="text" data-field="related_book_no" value="${escapeHtml(n.related_book_no).replace(/"/g, '&quot;')}" />
+              </div>
+            </div>
+            <div class="editor-field">
+              <label>筆記內容 LaTeX (content_latex)</label>
+              <textarea data-field="content_latex" style="min-height:130px">${escapeHtml(n.content_latex)}</textarea>
+            </div>
+          </div>
+        ` : '';
+
+        return `
+          <article class="card note-card" id="card-${n.id}" data-kind="notes" data-id="${n.id}">
+            <div class="card-header">
+              <div class="card-meta">
+                <span class="qid">${escapeHtml(n.id)}</span>
+                <span class="badge badge-file">${escapeHtml(n.source_file)}</span>
+                ${n.related_book_no
+                  ? `<span class="badge badge-note" data-action="jump-question" data-bookno="${escapeHtml(n.related_book_no)}" title="點此跳轉至正式考題">🔗 對應課本 ${escapeHtml(n.related_book_no)}${linkedQ ? ' → 前往題目' : ''}</span>`
+                  : '<span class="badge badge-topic">📖 課堂白板例題</span>'}
+                <strong style="font-size:14px">${escapeHtml(n.title)}</strong>
+              </div>
+              <div class="card-actions">
+                <button class="btn" data-action="toggle-edit">${isEditing ? '收合編輯' : '✎ 編輯'}</button>
+                <button class="btn btn-danger" data-action="delete">🗑 刪除</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="img-pane">
+                <div class="main-img-wrap">
+                  <img src="${escapeHtml(n.image)}" alt="${escapeHtml(n.title)}" loading="lazy" data-action="zoom-img" data-src="${escapeHtml(n.image)}" data-title="${escapeHtml(n.id)} · ${escapeHtml(n.title)}" />
+                  <span class="img-hint">🔍 點擊放大</span>
+                </div>
+              </div>
+              <div class="content-pane">
+                <div>
+                  <div class="section-label">白板筆記內容與推導</div>
+                  <div class="rendered-box solution-box math-target">${escapeHtml(n.content_latex)}</div>
+                </div>
+                ${editorHtml}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderAnnouncementsTab() {
+      const qLower = searchQuery.trim().toLowerCase();
+      const list = store.announcements.filter(a => {
+        if (!qLower) return true;
+        const hay = [a.id, a.source_file, a.title, (a.highlights || []).join(' '), a.content_latex].join(' ').toLowerCase();
+        return hay.includes(qLower);
+      });
+
+      if (list.length === 0) return `<div class="empty-state">沒有符合搜尋條件的公告。</div>`;
+
+      return list.map(a => {
+        const isEditing = editingIds.has(a.id);
+        const editorHtml = isEditing ? `
+          <div class="editor-grid" data-editor-kind="announcements" data-editor-id="${a.id}">
+            <div class="editor-field">
+              <label>標題 (title)</label>
+              <input type="text" data-field="title" value="${escapeHtml(a.title).replace(/"/g, '&quot;')}" />
+            </div>
+            <div class="editor-field">
+              <label>重點清單 (highlights，以逗號分隔)</label>
+              <input type="text" data-field="highlights" value="${escapeHtml((a.highlights || []).join('、')).replace(/"/g, '&quot;')}" />
+            </div>
+            <div class="editor-field">
+              <label>完整內容 (content_latex)</label>
+              <textarea data-field="content_latex" style="min-height:110px">${escapeHtml(a.content_latex)}</textarea>
+            </div>
+          </div>
+        ` : '';
+
+        return `
+          <article class="card info-card" id="card-${a.id}" data-kind="announcements" data-id="${a.id}">
+            <div class="card-header">
+              <div class="card-meta">
+                <span class="qid">${escapeHtml(a.id)}</span>
+                <span class="badge badge-info">📢 考試公告／重點</span>
+                <span class="badge badge-file">${escapeHtml(a.source_file)}</span>
+                <strong style="font-size:14.5px">${escapeHtml(a.title)}</strong>
+              </div>
+              <div class="card-actions">
+                <button class="btn" data-action="toggle-edit">${isEditing ? '收合編輯' : '✎ 編輯'}</button>
+                <button class="btn btn-danger" data-action="delete">🗑 刪除</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="img-pane">
+                <div class="main-img-wrap">
+                  <img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.title)}" loading="lazy" data-action="zoom-img" data-src="${escapeHtml(a.image)}" data-title="${escapeHtml(a.id)} · ${escapeHtml(a.title)}" />
+                  <span class="img-hint">🔍 點擊放大</span>
+                </div>
+              </div>
+              <div class="content-pane">
+                <div>
+                  <div class="section-label">關鍵重點摘要</div>
+                  <ul class="highlights-list">${(a.highlights || []).map(h => `<li>${escapeHtml(h)}</li>`).join('')}</ul>
+                </div>
+                <div>
+                  <div class="section-label">完整內容</div>
+                  <div class="rendered-box math-target">${escapeHtml(a.content_latex)}</div>
+                </div>
+                ${editorHtml}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      updateHeaderMeta();
+      const container = document.getElementById('cardContainer');
+      if (activeTab === 'questions') container.innerHTML = renderQuestionsTab();
+      else if (activeTab === 'notes') container.innerHTML = renderNotesTab();
+      else container.innerHTML = renderAnnouncementsTab();
+      renderMath(container);
+    }
+
+    function switchTabAndScroll(tab, targetCardId) {
+      activeTab = tab;
+      qFilter = 'all';
+      nFilter = 'all';
+      topicFilter = 'all';
+      searchQuery = '';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('topicSelect').value = 'all';
+      document.querySelectorAll('#mainTabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      renderAll();
+      setTimeout(() => {
+        const el = document.getElementById(targetCardId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          el.classList.remove('flash');
+          void el.offsetWidth;
+          el.classList.add('flash');
+        }
+      }, 60);
+    }
+
+    // Tab switching
+    document.getElementById('mainTabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab-btn');
+      if (!btn) return;
+      activeTab = btn.dataset.tab;
+      document.querySelectorAll('#mainTabs .tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+
+    // Sub-toolbar filter chips
+    document.getElementById('filterChips').addEventListener('click', (e) => {
+      const chip = e.target.closest('.chip');
+      if (!chip) return;
+      if (activeTab === 'questions') qFilter = chip.dataset.filter;
+      else if (activeTab === 'notes') nFilter = chip.dataset.filter;
+      renderAll();
+    });
+
+    // Topic select & search
+    document.getElementById('topicSelect').addEventListener('change', (e) => {
+      topicFilter = e.target.value;
+      renderAll();
+    });
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      renderAll();
+    });
+
+    // Global practice mode toggle
+    document.getElementById('toggleSolutionsBtn').addEventListener('click', (e) => {
+      hideSolutionsGlobal = !hideSolutionsGlobal;
+      revealedIds.clear();
+      e.target.textContent = hideSolutionsGlobal ? '👁 顯示全部解答' : '👁 隱藏解答';
+      renderAll();
+      showToast(hideSolutionsGlobal ? '已切換為練習模式（隱藏解答與詳解）' : '已展開所有解答與詳解');
+    });
+
+    // Card interactions
+    document.getElementById('cardContainer').addEventListener('click', (e) => {
+      const actEl = e.target.closest('[data-action]');
+      if (!actEl) return;
+      const action = actEl.dataset.action;
+
+      if (action === 'zoom-img') {
+        openLightbox(actEl.dataset.src, actEl.dataset.title || '原圖檢視');
+        return;
+      }
+      if (action === 'jump-note') {
+        switchTabAndScroll('notes', 'card-' + actEl.dataset.target);
+        return;
+      }
+      if (action === 'jump-question') {
+        const q = store.questions.find(item => item.book_no === actEl.dataset.bookno);
+        if (q) switchTabAndScroll('questions', 'card-' + q.id);
+        return;
+      }
+
+      const card = actEl.closest('.card');
+      const kind = card?.dataset.kind;
+      const id = card?.dataset.id;
+      const arr = store[kind];
+      if (!arr) return;
+      const idx = arr.findIndex(x => x.id === id);
+      if (idx === -1) return;
+      const item = arr[idx];
+
+      if (action === 'toggle-review') {
+        item.needs_review = !item.needs_review;
+        saveStore();
+        renderAll();
+        showToast(item.needs_review ? `${id} 已標記需核對` : `${id} 已確認無誤 ✓`);
+      } else if (action === 'toggle-edit') {
+        if (editingIds.has(id)) editingIds.delete(id);
+        else editingIds.add(id);
+        renderAll();
+      } else if (action === 'reveal-one') {
+        revealedIds.add(id);
+        renderAll();
+      } else if (action === 'delete') {
+        if (confirm(`確定要刪除 ${id} 嗎？（可按「還原初始」復原）`)) {
+          arr.splice(idx, 1);
+          editingIds.delete(id);
+          saveStore();
+          populateTopicSelect();
+          renderAll();
+          showToast(`已刪除 ${id}`);
+        }
+      }
+    });
+
+    // Save edits on change
+    document.getElementById('cardContainer').addEventListener('change', (e) => {
+      const field = e.target.dataset.field;
+      if (!field) return;
+      const ed = e.target.closest('[data-editor-id]');
+      if (!ed) return;
+      const kind = ed.dataset.editorKind;
+      const id = ed.dataset.editorId;
+      const item = (store[kind] || []).find(x => x.id === id);
+      if (!item) return;
+
+      if (field === 'highlights') {
+        item.highlights = e.target.value.split(/[、,，\n]+/).map(s => s.trim()).filter(Boolean);
+      } else {
+        item[field] = e.target.value;
+      }
+      saveStore();
+      if (kind === 'questions' && field === 'topic') populateTopicSelect();
+      renderAll();
+      showToast(`已更新 ${id}`);
+    });
+
+    // Export current tab JSON
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const filename = activeTab + '.json';
+      const data = store[activeTab];
+      const blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`已匯出 ${filename}（共 ${data.length} 筆）`);
+    });
+
+    // Reset localStorage
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      if (confirm('確定清除所有暫存修改並還原為初始三份 JSON 資料嗎？')) {
+        localStorage.removeItem(STORAGE_KEY);
+        editingIds.clear();
+        revealedIds.clear();
+        store = JSON.parse(JSON.stringify(originalStore));
+        populateTopicSelect();
+        renderAll();
+        showToast('已還原全部初始資料');
+      }
+    });
+
+    // Lightbox
+    function applyLb() {
+      document.getElementById('lightboxImg').style.transform = `scale(${lbScale}) rotate(${lbRotate}deg)`;
+    }
+    function openLightbox(src, title) {
+      lbScale = 1;
+      lbRotate = 0;
+      const img = document.getElementById('lightboxImg');
+      img.src = src;
+      img.style.maxHeight = '85vh';
+      img.style.maxWidth = '92vw';
+      applyLb();
+      document.getElementById('lightboxTitle').textContent = title;
+      document.getElementById('lightbox').classList.add('open');
+    }
+    function closeLightbox() { document.getElementById('lightbox').classList.remove('open'); }
+    document.getElementById('zoomInBtn').onclick = () => { lbScale = Math.min(4, +(lbScale + 0.3).toFixed(2)); applyLb(); };
+    document.getElementById('zoomOutBtn').onclick = () => { lbScale = Math.max(0.4, +(lbScale - 0.3).toFixed(2)); applyLb(); };
+    document.getElementById('zoomResetBtn').onclick = () => { lbScale = 1; lbRotate = 0; applyLb(); };
+    document.getElementById('rotateBtn').onclick = () => { lbRotate = (lbRotate + 90) % 360; applyLb(); };
+    document.getElementById('closeLightboxBtn').onclick = closeLightbox;
+    document.getElementById('lightboxStage').addEventListener('wheel', (e) => {
+      if (!document.getElementById('lightbox').classList.contains('open')) return;
+      e.preventDefault();
+      lbScale = e.deltaY < 0 ? Math.min(4, +(lbScale + 0.15).toFixed(2)) : Math.max(0.4, +(lbScale - 0.15).toFixed(2));
+      applyLb();
+    }, { passive: false });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+
+    window.addEventListener('DOMContentLoaded', initData);
+    window.addEventListener('load', () => renderMath(document.getElementById('cardContainer')));
+  </script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+[
+  {
+    "id": "note01",
+    "related_book_no": "",
+    "source_file": "IMG_4947.jpg",
+    "image": "images/第七章/IMG_4947.jpg",
+    "title": "例 7.10 白板筆記（三迴路電流法）",
+    "content_latex": "【白板原寫內容】\n三迴路（順時針 $I_1, I_2, I_3$）電路：\n- Loop 1：$I_1 = 2\\,\\text{A}$\n- Loop 2：$(1 + 2)I_2 - I_1 - 2I_3 = 10$\n- Loop 3：$(2 + 3)I_3 - 2I_2 = 3$\n\n化簡得聯立方程式：\n$$\\begin{cases} 3I_2 - 2I_3 = 12 \\\\ -2I_2 + 5I_3 = 3 \\end{cases}$$\n\n【補充續解】\n由聯立方程式解得：\n$$\\Delta = 3(5) - (-2)(-2) = 11$$\n$$I_2 = \\frac{12(5) - (-2)(3)}{11} = \\frac{66}{11} = 6\\,\\text{A}, \\quad I_3 = \\frac{3(3) - 12(-2)}{11} = \\frac{33}{11} = 3\\,\\text{A}$$"
+  },
+  {
+    "id": "note02",
+    "related_book_no": "",
+    "source_file": "IMG_4948.jpg",
+    "image": "images/第七章/IMG_4948.jpg",
+    "title": "例 7.14 白板筆記（單節點電壓法）",
+    "content_latex": "【白板原寫內容】\n單一獨立節點 $V$，左側為 $50\\,\\text{V}$ 串聯 $5\\,\\Omega$，中間並聯 $5\\,\\Omega$ 與 $20\\,\\Omega$ 至地，右側注入 $8\\,\\text{A}$ 電流源。\n對節點 $V$ 列 KCL：\n$$\\frac{50 - V}{5} + 8 = \\frac{V}{5} + \\frac{V}{20}$$\n兩邊同乘 $20$：\n$$4(50 - V) + 8 \\times 20 = 4V + V$$\n$$9V = 360 \\implies V = 40\\,\\text{V}$$"
+  },
+  {
+    "id": "note03",
+    "related_book_no": "",
+    "source_file": "IMG_4949.jpg",
+    "image": "images/第七章/IMG_4949.jpg",
+    "title": "例 7.15 白板筆記（雙節點電壓法）",
+    "content_latex": "【白板原寫內容】\n對節點 $V_1$ 列 KCL：\n$$\\frac{50 - V_1}{2} = \\frac{V_1 - V_2}{5} + \\frac{V_1}{10}$$\n對節點 $V_2$ 列 KCL：\n$$\\frac{V_1 - V_2}{5} + \\frac{14 - V_2}{20} = \\frac{V_2}{4}$$\n\n【補充續解（原圖右側遭老師遮擋）】\n- 第一式同乘 $10$：$5(50 - V_1) = 2(V_1 - V_2) + V_1 \\implies 8V_1 - 2V_2 = 250 \\implies 4V_1 - V_2 = 125$\n- 第二式同乘 $20$：$4(V_1 - V_2) + (14 - V_2) = 5V_2 \\implies 4V_1 - 10V_2 = -14 \\implies 2V_1 - 5V_2 = -7$\n- 解得：$V_2 = \\frac{139}{9} \\approx 15.44\\,\\text{V}$，$V_1 = \\frac{316}{9} \\approx 35.11\\,\\text{V}$。"
+  },
+  {
+    "id": "note04",
+    "related_book_no": "",
+    "source_file": "IMG_4950.jpg",
+    "image": "images/第七章/IMG_4950.jpg",
+    "title": "例 7.16 白板筆記（超節點電壓法）",
+    "content_latex": "【白板原寫內容】\n設中間 $2\\,\\Omega$ 電阻上方節點為 $V$，經 $10\\,\\text{V}$ 電源（上正下負）得右側節點為 $V + 10$，再經 $6\\,\\text{V}$ 電源（左正右負）得左側節點為 $V + 10 + 6 = V + 16$。\n對超節點列 KCL：\n$$18 = \\frac{V + 16}{2} + \\frac{V}{2} + \\frac{V + 10}{4}$$\n同乘 $4$ 得 $72 = 2V + 32 + 2V + V + 10 \\implies 5V = 30 \\implies V = 6\\,\\text{V}$。"
+  },
+  {
+    "id": "note05",
+    "related_book_no": "",
+    "source_file": "IMG_5042.jpg",
+    "image": "images/第八章/IMG_5042.jpg",
+    "title": "例 8.1 白板筆記（戴維寧等效電路與負載分壓）",
+    "content_latex": "【白板原寫內容】\n原電路：$18\\,\\text{V}$ 電源串聯 $3\\,\\Omega$、並聯 $6\\,\\Omega$、再串聯 $8\\,\\Omega$ 至 $a-b$ 兩端，負載 $R_L = 26\\,\\Omega$。\n化簡為戴維寧等效電路（$R_{th} = 10\\,\\Omega$、$V_{oc} = 12\\,\\text{V}$，求法見 `note06`）：\n接回負載 $R_L = 26\\,\\Omega$，利用分壓公式求端電壓：\n$$V = \\frac{26}{10 + 26} \\times 12 = \\frac{26}{3} \\approx 8.7\\,\\text{V}$$"
+  },
+  {
+    "id": "note06",
+    "related_book_no": "",
+    "source_file": "IMG_5043.jpg",
+    "image": "images/第八章/IMG_5043.jpg",
+    "title": "例 8.1 白板筆記續（求 Rth 與 Voc 步驟）",
+    "content_latex": "【白板原寫內容】\n1. 求 $R_{th}$（令獨立電源為零，$18\\,\\text{V}$ 短路）：\n$$R_{th} = 8 + (3 \\parallel 6) = 8 + 2 = 10\\,\\Omega$$\n2. 求開路電壓 $V_{oc}$（移除 $R_L$ 後 $8\\,\\Omega$ 無電流，端電壓等於 $6\\,\\Omega$ 兩端分壓）：\n$$V_{oc} = \\frac{6}{3 + 6} \\times 18 = 12\\,\\text{V}$$"
+  },
+  {
+    "id": "note07",
+    "related_book_no": "7.12",
+    "source_file": "IMG_5454.jpg",
+    "image": "images/第七章/IMG_5454.jpg",
+    "title": "課本 7.12 白板詳解（網目電流法）",
+    "content_latex": "【白板原寫內容（對應課本 7.12 圖(9)）】\n設左網目電流 $I_a$、右網目電流 $I_b$（均順時針）：\n- Loop 1：$(5 + 10)I_a - 10I_b = 15 - 10 \\implies 15I_a - 10I_b = 5$\n- Loop 2：$(10 + 6 + 4)I_b - 10I_a = 10 \\implies -10I_a + 20I_b = 10$\n\n聯立解得：\n$$I_a = I_b = 1\\,\\text{A}$$\n中間支路電流 $I_3 = I_a - I_b = 0\\,\\text{A}$。"
+  },
+  {
+    "id": "note08",
+    "related_book_no": "7.13",
+    "source_file": "IMG_5457.jpg",
+    "image": "images/第七章/IMG_5457.jpg",
+    "title": "課本 7.13 白板詳解（平面電路重繪與克拉姆法則）",
+    "content_latex": "【白板原寫內容（對應課本 7.13 圖(10)）】\n將 $R_2 = 2\\,\\text{k}\\Omega$ 移至外側改畫為平面電路，令三網目電流 $I_1, I_2, I_3$（單位為 $\\text{mA}$，因電阻皆為 $\\text{k}\\Omega$）：\n- Loop 1：$(1 + 3)I_1 - 3I_2 - I_3 = -10$\n- Loop 2：$(3 + 4)I_2 - 3I_1 = -20$\n- Loop 3：$(1 + 2)I_3 - I_1 = 20$\n\n整理聯立方程式：\n$$\\begin{cases} 4I_1 - 3I_2 - I_3 = -10 \\\\ -3I_1 + 7I_2 = -20 \\\\ -I_1 + 3I_3 = 20 \\end{cases}$$\n行列式：\n$$\\Delta = \\begin{vmatrix} 4 & -3 & -1 \\\\ -3 & 7 & 0 \\\\ -1 & 0 & 3 \\end{vmatrix}, \\quad \\Delta_1 = \\begin{vmatrix} -10 & -3 & -1 \\\\ -20 & 7 & 0 \\\\ 20 & 0 & 3 \\end{vmatrix}, \\quad I_1 = \\frac{\\Delta_1}{\\Delta}$$\n紅字解答（註「方向錯」表示負號代表實際方向與假設相反）：\n$$I_1 = -5\\,\\text{mA}, \\quad I_2 = -5\\,\\text{mA}, \\quad I_3 = 5\\,\\text{mA}$$"
+  },
+  {
+    "id": "note09",
+    "related_book_no": "7.15",
+    "source_file": "IMG_5459.jpg",
+    "image": "images/第七章/IMG_5459.jpg",
+    "title": "課本 7.15 白板詳解（雙節點電壓法）",
+    "content_latex": "【白板原寫內容（對應課本 7.15 圖(12)）】\n- 節點 $V_1$（同乘 $6$）：\n$$6 \\times \\left(\\frac{V_1 - 6}{3} + \\frac{V_1}{6} + \\frac{V_1 - V_2}{2} = 0\\right)$$\n- 節點 $V_2$（同乘 $8$）：\n$$8 \\times \\left(\\frac{V_1 - V_2}{2} + \\frac{32 - V_2}{8} = \\frac{V_2}{8}\\right)$$\n\n（註：白板第二式第一項手寫略似 $V_1 - V_1$，依圖上標示應為 $\\frac{V_1 - V_2}{2}$；最終解答於下一張 `IMG_5460.jpg` 左下紅字標示為 $V_1 = 7\\,\\text{V}$、$V_2 = 10\\,\\text{V}$。）"
+  },
+  {
+    "id": "note10",
+    "related_book_no": "7.18",
+    "source_file": "IMG_5460.jpg",
+    "image": "images/第七章/IMG_5460.jpg",
+    "title": "課本 7.18 白板草圖（電源轉換化簡示意）",
+    "content_latex": "【白板原寫內容（對應課本 7.18 圖(15)）】\n- 左側 $3\\,\\text{A}$ 並聯 $6\\,\\Omega$ 轉為 $18\\,\\text{V}$ 串聯 $6\\,\\Omega$。\n- 下方 $4\\,\\text{A}$ 並聯 $2\\,\\Omega$ 轉為 $8\\,\\text{V}$ 串聯 $2\\,\\Omega$。\n- 另繪 $3\\,\\text{V}$ 串聯 $1\\,\\Omega$ 與電流源並聯 $1\\,\\Omega$ 之轉換示意。\n\n（註：左下角紅字 $V_1 = 7\\,\\text{V}, V_2 = 10\\,\\text{V}$ 為前一題 7.15 之解答；此圖未寫出 7.18 之最終電流計算值。）"
+  },
+  {
+    "id": "note11",
+    "related_book_no": "7.20",
+    "source_file": "IMG_5461.jpg",
+    "image": "images/第七章/IMG_5461.jpg",
+    "title": "課本 7.20 白板筆記（雙迴路方程式解法對照）",
+    "content_latex": "【白板原寫內容（對應課本 7.20 圖(17)，老師補充之迴路電流法）】\n- Loop 1：$(3 + 2)I_1 - 2I_2 = 16$\n- Loop 2：$(2 + 4)I_2 - 2I_1 = -22$\n\n整理聯立方程式：\n$$\\begin{cases} 5I_1 - 2I_2 = 16 \\\\ -2I_1 + 6I_2 = -22 \\end{cases}$$\n第二式同除以 $2$ 得 $-I_1 + 3I_2 = -11$。"
+  }
+]
