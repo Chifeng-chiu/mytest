@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SQL Server (Ch06–Ch11) T-SQL 上機實戰刷題系統</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 頂部導覽列 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="toggle-list-btn" class="btn btn-sm btn-outline" title="展開/收合題目清單">☰ 題庫 (47)</button>
+      <button id="jump-exam-btn" class="btn btn-sm btn-warn" title="直接進入 12 道考古題實戰專區">🏆 考古題實戰 (12)</button>
+      <div class="brand">
+        <span class="brand-badge">T-SQL</span>
+        <div>
+          <h1>SQL Server 上機實戰刷題</h1>
+          <span class="brand-sub" id="overall-progress">已練習 0 / 35 題</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <!-- 倒數計時器 -->
+      <div class="timer-widget" title="模擬上機考倒數計時">
+        <span id="timer-display" class="timer-display">05:00</span>
+        <button id="timer-toggle" class="btn btn-xs btn-outline">▶ 計時</button>
+        <button id="timer-reset" class="btn btn-xs btn-ghost">↺</button>
+      </div>
+      <button id="open-templates-btn" class="btn btn-sm btn-primary">📖 救急語法模板</button>
+    </div>
+  </header>
+
+  <!-- 題目清單側滑面板 -->
+  <aside id="problem-drawer" class="drawer left-drawer">
+    <div class="drawer-head">
+      <h3>📋 47 道上機實戰題庫（含考古題）</h3>
+      <button id="close-list-btn" class="btn btn-xs btn-ghost">✕</button>
+    </div>
+    <div class="drawer-filters">
+      <select id="filter-chapter"></select>
+      <select id="filter-difficulty">
+        <option value="all">全部難度</option>
+        <option value="基礎">基礎</option>
+        <option value="進階">進階</option>
+        <option value="綜合題">綜合題</option>
+      </select>
+      <select id="filter-status">
+        <option value="all">全部狀態</option>
+        <option value="todo">未作答</option>
+        <option value="done">已練習</option>
+        <option value="review">需重刷</option>
+      </select>
+    </div>
+    <div id="problem-list" class="problem-list"></div>
+  </aside>
+
+  <!-- 上機救急模板抽屜（右側） -->
+  <aside id="template-drawer" class="drawer right-drawer">
+    <div class="drawer-head">
+      <h3>📖 T-SQL 上機救急模板</h3>
+      <button id="close-templates-btn" class="btn btn-xs btn-ghost">✕</button>
+    </div>
+    <p class="drawer-sub">考前反覆默寫這些最容易忘記精確拼法的長語法骨架，點擊即可複製。</p>
+    <div id="template-list" class="template-list"></div>
+  </aside>
+  <div id="drawer-backdrop" class="backdrop" hidden></div>
+
+  <!-- 主分欄工作區（類 LeetCode） -->
+  <main class="workspace">
+    <!-- 左側面板：題目說明、Schema 與範例 -->
+    <section class="pane left-pane">
+      <div class="problem-header">
+        <div class="problem-badges">
+          <span class="badge" id="prob-ch-badge">Ch06</span>
+          <span class="badge badge-diff" id="prob-diff-badge">基礎</span>
+          <span class="badge badge-status" id="prob-status-badge">未作答</span>
+        </div>
+        <div class="problem-nav">
+          <button id="prev-prob-btn" class="btn btn-xs btn-outline">← 上一題</button>
+          <span id="prob-index-label" class="muted">1 / 35</span>
+          <button id="next-prob-btn" class="btn btn-xs btn-outline">下一題 →</button>
+        </div>
+      </div>
+
+      <h2 id="prob-title" class="prob-title">載入中...</h2>
+      <div id="prob-prompt" class="prob-prompt"></div>
+
+      <!-- 範例輸入 / 預期輸出 -->
+      <div class="info-card">
+        <div class="info-card-title">🎯 預期結果 / 動作說明</div>
+        <div id="prob-sample-io" class="sample-io"></div>
+      </div>
+
+      <!-- 可收合 Schema 參考卡 -->
+      <details class="schema-details" open>
+        <summary>🗄️ 本題相關資料表 Schema（點擊展開／收合）</summary>
+        <div id="prob-schemas" class="schema-container"></div>
+      </details>
+
+      <!-- 個人筆記（自動存 localStorage） -->
+      <div class="notes-card">
+        <label for="prob-note" class="info-card-title">📝 我的解題筆記（自動儲存）</label>
+        <textarea id="prob-note" rows="3" placeholder="記錄這題容易忘記的關鍵字或陷阱..."></textarea>
+      </div>
+    </section>
+
+    <!-- 右側面板：T-SQL 實作編輯器 + 檢核與 Diff -->
+    <section class="pane right-pane">
+      <!-- 模式切換與工具列 -->
+      <div class="editor-toolbar">
+        <div class="mode-switch">
+          <button id="mode-fill-btn" class="btn btn-xs btn-primary">🧩 暖身填空模式</button>
+          <button id="mode-blind-btn" class="btn btn-xs btn-outline">🔥 上機盲打模式</button>
+        </div>
+        <div class="editor-actions">
+          <button id="copy-ssms-btn" class="btn btn-xs btn-outline">📋 複製到 SSMS</button>
+          <button id="clear-code-btn" class="btn btn-xs btn-ghost">🗑️ 清空</button>
+        </div>
+      </div>
+
+      <!-- 帶行號的程式碼編輯器 -->
+      <div class="editor-wrap">
+        <div id="line-numbers" class="line-numbers" aria-hidden="true">1</div>
+        <textarea id="sql-editor" class="sql-editor" spellcheck="false" placeholder="在此手打 T-SQL 指令...（支援 Tab 縮排，按 Ctrl+Enter 立即檢查語法）"></textarea>
+      </div>
+
+      <!-- 三段式提示按鈕（盲打模式自動隱藏，點擊可逐步開啟） -->
+      <div class="hints-bar" id="hints-bar">
+        <span class="muted">卡關提示：</span>
+        <button class="btn btn-xs btn-outline hint-btn" data-hint="0">① 解題思路</button>
+        <button class="btn btn-xs btn-outline hint-btn" data-hint="1">② 必用關鍵字</button>
+        <button class="btn btn-xs btn-outline hint-btn" data-hint="2">③ 載入語法骨架</button>
+      </div>
+      <div id="hint-display" class="hint-display" hidden></div>
+
+      <!-- 檢查與狀態操作列 -->
+      <div class="run-bar">
+        <button id="check-sql-btn" class="btn btn-primary">▶ 檢查語法（Ctrl+Enter）</button>
+        <div class="status-btns">
+          <button id="mark-done-btn" class="btn btn-sm btn-success">✅ 標記已練習</button>
+          <button id="mark-review-btn" class="btn btn-sm btn-warn">🔁 標記需重刷</button>
+        </div>
+      </div>
+
+      <!-- 檢核結果與並排 Diff 區域 -->
+      <div id="result-panel" class="result-panel" hidden>
+        <div class="result-head">
+          <h3 id="result-summary">語法檢核結果</h3>
+          <button id="toggle-solution-btn" class="btn btn-xs btn-outline">👁️ 隱藏／顯示標準解答對照</button>
+        </div>
+        <ul id="check-list" class="check-list"></ul>
+        <div id="pitfall-box" class="pitfall-box"></div>
+
+        <!-- 並排 Diff 對照 -->
+        <div id="diff-wrap" class="diff-wrap">
+          <div class="diff-col">
+            <div class="diff-col-head">我的寫法</div>
+            <pre id="diff-user" class="diff-pre"></pre>
+          </div>
+          <div class="diff-col">
+            <div class="diff-col-head">標準解答（綠色＝完全一致，黃色＝有差異）</div>
+            <pre id="diff-solution" class="diff-pre"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
